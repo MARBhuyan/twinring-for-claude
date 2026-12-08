@@ -1,4 +1,4 @@
-// MARB DEV menu-bar design system (Meterly / Glowly style), shared by the Claude Duo panel.
+// MARB DEV menu-bar design system (Meterly / Glowly style), shared by the Twinring panel.
 // Native SF Pro + SF Symbols, real Liquid Glass on macOS 26, a quiet material fallback before that.
 import AppKit
 import SwiftUI

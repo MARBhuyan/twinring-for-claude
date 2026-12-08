@@ -24,7 +24,7 @@ final class DuoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, 
             button.target = self
             button.action = #selector(togglePopover(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            button.setAccessibilityLabel("Claude Duo")
+            button.setAccessibilityLabel("Twinring")
             appearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
                 Task { @MainActor in self?.redraw() }
             }
@@ -49,8 +49,11 @@ final class DuoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, 
         center.delegate = self
         ResetNotifier.registerCategory()
         ResetNotifier.requestAuthorization(for: model.state.settings.resetAlerts)
+        SignInRouter.shared.start()
         redraw()
     }
+
+    func applicationWillTerminate(_ notification: Notification) { SignInRouter.shared.finish() }
 
     private func redraw() {
         guard let button = item?.button else { return }
@@ -118,8 +121,22 @@ final class MenuBarRenderer {
         if model.state.settings.showClaudeStatus, let s = model.claudeStatus, s.hasProblem {
             status = "\n⚠︎ Claude: \(s.detail ?? s.title)"
         }
+        if model.state.settings.parallelDesktops {
+            let open = openAccounts(model)
+            guard !open.isEmpty else { return Brand.name + status }
+            let lines = open.map { p -> String in
+                guard let u = p.usage else { return "\(p.displayName): –" }
+                return "\(p.displayName): 5-hour \(Int(u.fh.rounded()))% · \(resetText(u.fiveHourResets))"
+            }
+            return lines.joined(separator: "\n") + status
+        }
         guard let u = model.active?.usage else { return Brand.name + status }
         return status.isEmpty ? usageTip(u) : usageTip(u) + status
+    }
+
+    /// Separate desktops: the accounts whose Claude window is open, in the order they are listed.
+    private func openAccounts(_ model: AppModel) -> [Profile] {
+        model.state.profiles.filter { model.runningDesktops.contains($0.id) }
     }
 
     private func usageTip(_ u: Usage) -> String {
@@ -129,16 +146,21 @@ final class MenuBarRenderer {
     func render(model: AppModel, appearance: NSAppearance) -> NSImage {
         let settings = model.state.settings
         let usage = model.active?.usage
-        let style = settings.parallelDesktops ? MenuBarStyle.session : settings.menuBarStyle
-        let session = usage?.fh, weekly = usage?.sd
+        let parallel = settings.parallelDesktops
+        let style = parallel ? MenuBarStyle.session : settings.menuBarStyle
+        let session = parallel ? nil : usage?.fh, weekly = parallel ? nil : usage?.sd
+        // Separate desktops: one ring per open account (outer = first, inner = second), each showing its 5-hour usage.
+        let openProfiles = parallel ? Array(openAccounts(model).prefix(2)) : []
+        let openUsage: [Double?] = openProfiles.map { $0.usage?.fh }
+        let twoOpen = parallel && openUsage.count >= 2
 
-        let showWeeklyRing = style == .rings && !settings.parallelDesktops
+        let showWeeklyRing = style == .rings && !parallel
 
         // Warning colours: orange from 70 %, red from 90 %, per ring. A coloured item cannot be a
         // template image, so it then draws its own neutral ink for the menu bar's light/dark look.
         let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         func warning(_ value: Double?) -> NSColor? {
-            guard !settings.parallelDesktops, let value, value >= 70 else { return nil }
+            guard let value, value >= 70 else { return nil }
             if value >= 90 {
                 return isDark ? NSColor(srgbRed: 1.0, green: 0.27, blue: 0.23, alpha: 1) : NSColor(srgbRed: 0.92, green: 0.20, blue: 0.16, alpha: 1)
             }
@@ -150,13 +172,20 @@ final class MenuBarRenderer {
         let statusProblem = settings.showClaudeStatus && (model.claudeStatus?.hasProblem ?? false)
         let blinkOn = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || Int(Date().timeIntervalSince1970) % 2 == 0
         let statusRed = isDark ? NSColor(srgbRed: 1.0, green: 0.27, blue: 0.23, alpha: 1) : NSColor(srgbRed: 0.92, green: 0.20, blue: 0.16, alpha: 1)
-        let colored = sessionWarning != nil || weeklyWarning != nil || statusProblem
+        // Each open account draws in its own theme colour (orange or red still win near the limit).
+        let accountTints = openProfiles.map { ($0.desktop ?? DesktopOptions()).color.menuColor(dark: isDark) }
+        let openWarnings: [NSColor?] = openUsage.enumerated().map { warning($0.element) ?? accountTints[$0.offset] }
+        let colored = sessionWarning != nil || weeklyWarning != nil || statusProblem || !openProfiles.isEmpty
         let ink: NSColor = colored ? (isDark ? .white : NSColor(white: 0, alpha: 0.85)) : .black
 
         // Text segments: (string, alpha, colour). Template images keep alpha, so the weekly part can be quieter.
         var parts: [(String, CGFloat, NSColor?)] = []
-        if settings.parallelDesktops {
-            parts = [("\(model.runningDesktops.count) open", 1, nil)]
+        if parallel {
+            if openUsage.isEmpty { parts = [("–", 1, nil)] }
+            for (i, value) in openUsage.enumerated() {
+                let label = value.map { "\(Int($0.rounded()))%" } ?? "–"
+                parts.append((i == 0 ? label : "  " + label, 1, openWarnings[i]))
+            }
         } else if let session, let weekly {
             parts = [("\(Int(session.rounded()))%", 1, nil)]
             if style == .both {
@@ -181,7 +210,7 @@ final class MenuBarRenderer {
         else if let since = narrowerSince { if now.timeIntervalSince(since) >= 8 { textWidth = measured; narrowerSince = nil } }
         else { narrowerSince = now }
 
-        let key = "\(parts.map(\.0).joined())|\(session ?? -1)|\(weekly ?? -1)|\(showWeeklyRing)|\(statusProblem)|\(blinkOn)|\(textWidth)|\(colored ? (isDark ? "dark" : "light") : "template")"
+        let key = "\(parts.map(\.0).joined())|\(session ?? -1)|\(weekly ?? -1)|\(showWeeklyRing)|\(parallel)|\(openUsage)|\(openProfiles.map { ($0.desktop ?? DesktopOptions()).color.rawValue })|\(statusProblem)|\(blinkOn)|\(textWidth)|\(colored ? (isDark ? "dark" : "light") : "template")"
         if key == lastKey, let lastImage { return lastImage }
 
         let ring: CGFloat = 16, gap: CGFloat = 4, height: CGFloat = 22
@@ -199,14 +228,21 @@ final class MenuBarRenderer {
                 guard let value, value > 0 else { return }
                 let fill = NSBezierPath()
                 fill.appendArc(withCenter: center, radius: radius, startAngle: 90,
-                               endAngle: 90 - 360 * CGFloat(min(value, 100) / 100), clockwise: true)
+                               endAngle: 90 - 360 * CGFloat(min(max(value, 3), 100) / 100), clockwise: true)
                 fill.lineWidth = line
                 fill.lineCapStyle = .round
                 (color ?? ink).setStroke()
                 fill.stroke()
             }
-            if settings.parallelDesktops {
-                arc(radius: 6.6, line: 2, value: nil)
+            if parallel {
+                if twoOpen {
+                    arc(radius: 7, line: 1.8, value: openUsage[0], color: openWarnings[0])
+                    arc(radius: 3.4, line: 1.8, value: openUsage[1], color: openWarnings[1])
+                } else if let only = openUsage.first {
+                    arc(radius: 6.6, line: 2.1, value: only, color: openWarnings[0])
+                } else {
+                    arc(radius: 6.6, line: 2, value: nil)
+                }
             } else if showWeeklyRing {
                 arc(radius: 7, line: 1.8, value: session, color: sessionWarning)
                 arc(radius: 3.4, line: 1.8, value: weekly, color: weeklyWarning)
@@ -214,7 +250,7 @@ final class MenuBarRenderer {
                 arc(radius: 6.6, line: 2.1, value: session, color: sessionWarning)
             }
             if statusProblem && blinkOn {
-                let r: CGFloat = showWeeklyRing && !settings.parallelDesktops ? 1.5 : 2.1
+                let r: CGFloat = showWeeklyRing || twoOpen ? 1.5 : 2.1
                 statusRed.setFill()
                 NSBezierPath(ovalIn: NSRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)).fill()
             }
@@ -233,7 +269,7 @@ final class MenuBarRenderer {
 
 // MARK: - Reset notifications
 
-/// Local notifications scheduled for the 5-hour reset time. macOS delivers them even if Claude Duo is busy.
+/// Local notifications scheduled for the 5-hour reset time. macOS delivers them even if Twinring is busy.
 @MainActor
 enum ResetNotifier {
     static let category = "duo.reset"

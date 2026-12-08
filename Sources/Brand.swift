@@ -2,11 +2,11 @@ import AppKit
 import SwiftUI
 
 enum Brand {
-    static let name = "Claude Duo"
+    static let name = "Twinring"
     static let developer = "Marb Dev"
     static let website = URL(string: "https://marb.dev/")!
     static let bundleID = "dev.marb.claudeduo"
-    static let version = "0.5.4"
+    static let version = "0.5.10"
     static let build = "11"
 }
 
@@ -29,7 +29,7 @@ struct DuoMark: View {
     static func show() {
         if let window { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
         let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 320), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        panel.title = "About Claude Duo"; panel.isReleasedWhenClosed = false
+        panel.title = "About Twinring"; panel.isReleasedWhenClosed = false
         panel.contentView = NSHostingView(rootView:
             VStack(spacing: 12) {
                 DuoMark(size: 64)

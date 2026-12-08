@@ -1,4 +1,4 @@
-// Claude Duo panel — Meterly-style layout: header, accounts, in-panel Settings page, glass footer.
+// Twinring panel — Meterly-style layout: header, accounts, in-panel Settings page, glass footer.
 import AppKit
 import SwiftUI
 
@@ -150,6 +150,9 @@ struct AccountCard: View {
                     CapsuleButton(title: running ? "Focus" : "Open", prominent: !running, tint: accountColor) { model.openDesktop(profile.id) }
                         .disabled(model.busy != nil)
                 } else if !isActive {
+                    CapsuleButton(title: "Both", symbol: "rectangle.on.rectangle") { model.openAlongside(profile.id) }
+                        .help("Open this account in its own window next to Claude. Nothing is closed.")
+                        .disabled(model.busy != nil)
                     CapsuleButton(title: "Switch", prominent: true) { model.promptSwitch(profile.id) }
                         .disabled(model.busy != nil)
                 }
@@ -164,7 +167,7 @@ struct AccountCard: View {
             if parallel {
                 HStack(spacing: 6) {
                     Circle().fill(accountColor).frame(width: 6, height: 6)
-                    Text("\(options.appearance.title) theme")
+                    Text("\(options.color.title) · \(options.appearance.title)")
                     Spacer()
                     Button("Customize") { DesktopSettingsWindow.show(model: model, id: profile.id) }
                         .buttonStyle(.plain).foregroundStyle(Color.accentColor)
@@ -196,6 +199,9 @@ struct AccountCard: View {
         }
         .padding(.horizontal, 11).padding(.vertical, 10)
         .glassCard()
+        .overlay(alignment: .top) {
+            if parallel { Capsule().fill(accountColor).frame(width: 44, height: 3).padding(.top, 1.5) }
+        }
         .overlay(RoundedRectangle(cornerRadius: Duo.cardRadius, style: .continuous)
             .strokeBorder(Color.primary.opacity(highlighted ? 0.14 : 0), lineWidth: 0.75))
         .onHover { hovering = $0 }
@@ -217,15 +223,16 @@ struct AccountCard: View {
         if parallel {
             items += [
                 PopMenu.Item.choice("Appearance & Browser…") { DesktopSettingsWindow.show(model: model, id: profile.id) },
+                PopMenu.Item.choice("Sign In to This Account…") { model.beginSignIn(profile.id) },
                 PopMenu.Item.choice("Open Chrome Profile") { model.openAccountChrome(profile.id, setup: false) },
                 PopMenu.Item.choice("Show Desktop Data in Finder") { NSWorkspace.shared.activateFileViewerSelecting([DesktopStore.dataDirectory(profile.id)]) },
-                PopMenu.Item.choice("Quit This Desktop", enabled: running) { DesktopStore.application(profile.id)?.terminate() },
+                PopMenu.Item.choice("Quit This Desktop", enabled: running) { model.runningApplication(for: profile.id)?.terminate() },
             ]
         }
         items += [
             PopMenu.Item.choice("Show Saved Login in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.profileDir(profile.id)]) },
             .separator,
-            PopMenu.Item.choice("Remove…", enabled: !isActive && !parallel) { model.promptRemove(profile.id) },
+            PopMenu.Item.choice("Remove…", enabled: !running && (parallel ? !model.usesOriginalApp(profile.id) : !isActive)) { model.promptRemove(profile.id) },
         ]
         return items
     }
@@ -337,7 +344,7 @@ private struct PanelFooter: View {
             Spacer()
             CapsuleButton(title: "Quit", symbol: "power") { NSApp.terminate(nil) }
                 .keyboardShortcut("q", modifiers: .command)
-                .help("Quit Claude Duo (⌘Q)")
+                .help("Quit Twinring (⌘Q)")
         }
     }
 }
@@ -506,7 +513,12 @@ private struct SettingsList: View {
                 .disabled(model.busy != nil || model.state.profiles.count < 2)
                 RowDivider()
                 ButtonRow(icon: "brain", title: "Memory", button: "Sync…") {
-                    SettingsSyncWindow.show(model: model, memoryOnly: true)
+                    SettingsSyncWindow.show(model: model, mode: .memory)
+                }
+                .disabled(model.busy != nil || model.state.profiles.count < 2)
+                RowDivider()
+                ButtonRow(icon: "person.crop.circle", title: "Claude preferences", button: "Sync…") {
+                    SettingsSyncWindow.show(model: model, mode: .preferences)
                 }
                 .disabled(model.busy != nil || model.state.profiles.count < 2)
             }
@@ -522,7 +534,7 @@ private struct SettingsList: View {
                 ButtonRow(icon: "square.and.arrow.down", title: "Restore settings", button: "Import…") { model.importSettings() }
                     .disabled(model.busy != nil)
                 RowDivider()
-                LinkRow(icon: "info.circle", title: "About Claude Duo") { AboutDuo.show() }
+                LinkRow(icon: "info.circle", title: "About Twinring") { AboutDuo.show() }
             }
         }
     }

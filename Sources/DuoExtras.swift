@@ -1,4 +1,4 @@
-// Claude Duo 0.5.0 extras: Claude status light, prompt library, settings backup.
+// Twinring 0.5.0 extras: Claude status light, prompt library, settings backup.
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -123,10 +123,10 @@ struct DuoBackup: Codable {
 
     enum Check: Equatable { case ok, notDuo, unsupported(Int) }
 
-    /// Accepts only Claude Duo backups in a format this version understands.
+    /// Accepts only Twinring backups (and backups made under the earlier name "Claude Duo") in a format this version understands.
     static func check(_ data: Data) -> Check {
         guard let header = try? JSONDecoder().decode(Header.self, from: data),
-              header.app == Brand.name, let format = header.format else { return .notDuo }
+              (header.app == Brand.name || header.app == "Claude Duo"), let format = header.format else { return .notDuo }
         return supportedFormats.contains(format) ? .ok : .unsupported(format)
     }
 
@@ -232,7 +232,7 @@ extension AppModel {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         let day = Date().formatted(.iso8601.year().month().day())
-        panel.nameFieldStringValue = "Claude Duo Backup \(day).json"
+        panel.nameFieldStringValue = "Twinring Backup \(day).json"
         panel.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
@@ -256,14 +256,14 @@ extension AppModel {
         switch DuoBackup.check(data) {
         case .ok: break
         case .notDuo:
-            alert("Not a Claude Duo backup", "This file isn’t a Claude Duo settings backup. Nothing was changed.")
+            alert("Not a Twinring backup", "This file isn’t a Twinring settings backup. Nothing was changed.")
             return
         case .unsupported(let format):
-            alert("Backup format not supported", "This backup uses format \(format), which Claude Duo \(Brand.version) can’t read. Update Claude Duo and try again. Nothing was changed.")
+            alert("Backup format not supported", "This backup uses format \(format), which Twinring \(Brand.version) can’t read. Update Twinring and try again. Nothing was changed.")
             return
         }
         guard let backup = try? JSONDecoder.app.decode(DuoBackup.self, from: data) else {
-            alert("Backup is damaged", "This Claude Duo backup couldn’t be read. Nothing was changed.")
+            alert("Backup is damaged", "This Twinring backup couldn’t be read. Nothing was changed.")
             return
         }
         let when = backup.createdAt.formatted(date: .abbreviated, time: .shortened)

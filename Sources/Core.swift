@@ -1,4 +1,4 @@
-// Claude Duo — menubar usage tracker and account switcher for Claude Desktop.
+// Twinring — menubar usage tracker and account switcher for Claude Desktop.
 //
 // How it works:
 //   * Claude Desktop keeps its login in Chromium storage (Cookies, Local Storage, ...)
@@ -938,7 +938,7 @@ enum Permissions {
                 return nil
             } catch {
                 switchLog("permissions: can't read \(url.lastPathComponent): \(error.localizedDescription)")
-                return "macOS blocked access. Use Try Again and choose Allow, or turn on Full Disk Access for Claude Duo."
+                return "macOS blocked access. Use Try Again and choose Allow, or turn on Full Disk Access for Twinring."
             }
         }
         var checks = [PermissionCheck(name: "Claude Desktop data", purpose: "To save and restore each account’s login",
@@ -1013,7 +1013,7 @@ struct AccessHelperView: View {
             VStack(spacing: 4) {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath))
                     .resizable().frame(width: 64, height: 64)
-                Text("ClaudeDuo").font(.system(size: 11, weight: .medium))
+                Text("Twinring").font(.system(size: 11, weight: .medium))
             }
             .padding(10)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.claude.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
@@ -1136,8 +1136,7 @@ final class AppModel: ObservableObject {
     func profileDir(_ id: UUID) -> URL { Paths.profiles.appendingPathComponent(id.uuidString) }
 
     func loginDirectory(_ id: UUID) -> URL {
-        if state.settings.parallelDesktops { return DesktopStore.dataDirectory(id) }
-        return id == state.activeId ? Paths.claudeData : profileDir(id)
+        DesktopStore.loginFolder(id, activeId: state.activeId, parallel: state.settings.parallelDesktops)
     }
 
     // MARK: Refresh
@@ -1180,7 +1179,7 @@ final class AppModel: ObservableObject {
     func setSessionRestartProfile(_ id: UUID?) {
         if let id, let profile = state.profiles.first(where: { $0.id == id }) {
             guard confirm("Start a new usage window for “\(profile.displayName)”?",
-                          "When Claude confirms this account has an empty five-hour window, Claude Duo will send “\(SessionRestartCLI.prompt)” once through Claude Code. The message uses your Claude allowance.",
+                          "When Claude confirms this account has an empty five-hour window, Twinring will send “\(SessionRestartCLI.prompt)” once through Claude Code. The message uses your Claude allowance.",
                           ok: "Enable") else { return }
         }
         state.settings.sessionRestartProfile = id
@@ -1376,7 +1375,7 @@ final class AppModel: ObservableObject {
             let blocked = FileManager.default.fileExists(atPath: ChromeExtension.dataDir.path)
                 && (try? Data(contentsOf: ChromeExtension.dataDir.appendingPathComponent("Local State"))) == nil
             switchLog("extension: no profile found, macOS blocking Chrome data=\(blocked)")
-            return blocked ? "Claude Duo needs Full Disk Access to switch the Chrome extension. Open the panel and click Grant Access."
+            return blocked ? "Twinring needs Full Disk Access to switch the Chrome extension. Open the panel and click Grant Access."
                            : "No Chrome profile with the Claude extension was found."
         }
         busy = "Switching Chrome extension…"
@@ -1446,7 +1445,7 @@ final class AppModel: ObservableObject {
     }
 
     @discardableResult
-    func perform(_ label: String, _ work: @escaping () async throws -> Void) async -> Bool {
+    func perform(_ label: String, settle: UInt64 = 4_000_000_000, _ work: @escaping () async throws -> Void) async -> Bool {
         busy = label
         do {
             try await work()
@@ -1456,7 +1455,7 @@ final class AppModel: ObservableObject {
                 pendingAlert = nil
                 alert("Chrome extension not switched", message)
             }
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            try? await Task.sleep(nanoseconds: settle)
             await refreshAll()
             return true
         } catch {
@@ -1467,11 +1466,34 @@ final class AppModel: ObservableObject {
     }
 
     func remove(_ id: UUID) {
-        guard !state.settings.parallelDesktops else {
-            alert("Account kept", "Separate desktop data is kept on this Mac. Close the desktop and use Show Desktop Data in Finder to archive it manually.")
-            return
+        guard let profile = state.profiles.first(where: { $0.id == id }) else { return }
+        if state.settings.parallelDesktops {
+            guard !usesOriginalApp(id) else {
+                alert("Account kept", "“\(profile.name)” is open in the normal Claude app. Turn off separate desktops first to remove it.")
+                return
+            }
+            guard DesktopStore.application(id) == nil, !DesktopStore.leaseIsHeld(id) else {
+                alert("Close this desktop first", "Quit “\(profile.name)” from its Dock icon, then remove it.")
+                return
+            }
+            // Nothing is deleted: the desktop's data moves to a private archive so the login can still be recovered.
+            let fm = FileManager.default, folder = DesktopStore.folder(id)
+            if fm.fileExists(atPath: folder.path) {
+                do {
+                    let archive = Paths.support.appendingPathComponent("removed-accounts", isDirectory: true)
+                    try fm.createDirectory(at: archive, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                    let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+                    try fm.moveItem(at: folder, to: archive.appendingPathComponent(id.uuidString + "-" + stamp, isDirectory: true))
+                } catch {
+                    alert("Couldn’t remove the account", error.localizedDescription)
+                    return
+                }
+            }
+            try? fm.removeItem(at: DesktopStore.shortcutURL(profile).deletingLastPathComponent())
+            if state.activeId == id { state.activeId = nil }
+        } else {
+            guard id != state.activeId else { return }
         }
-        guard id != state.activeId else { return }
         try? FileManager.default.removeItem(at: profileDir(id))
         ChromeExtension.forget(account: id.uuidString)
         ResetNotifier.cancel(id)
@@ -1504,7 +1526,7 @@ final class AppModel: ObservableObject {
     func promptAdd() {
         if let name = promptText("Add another account",
                                  state.settings.parallelDesktops
-                                    ? "Creates a separate desktop with its own login. Your other accounts stay open. Sign in to the new account in its Claude window."
+                                    ? "Creates a separate desktop with its own login. Your other accounts stay open. Sign in to the new account in its Claude window; when the browser asks to open the link, choose Twinring and it goes to this new account."
                                     : "Claude Desktop will quit and reopen signed out. Sign in with the new account — it’s saved automatically the next time you switch.",
                                  "Account \(state.profiles.count + 1)") {
             Task { await addAccount(name: name) }
@@ -1526,7 +1548,10 @@ final class AppModel: ObservableObject {
 
     func promptRemove(_ id: UUID) {
         guard let p = state.profiles.first(where: { $0.id == id }) else { return }
-        if confirm("Remove “\(p.name)”?", "Deletes its saved login from Claude Duo. The account itself is not affected.", ok: "Remove") {
+        let info = state.settings.parallelDesktops
+            ? "Its desktop data is moved to a private archive folder (ClaudeDuo/removed-accounts) and its Dock shortcut is deleted. Your other accounts are not touched, and the Claude account itself is not affected."
+            : "Deletes its saved login from Twinring. The account itself is not affected."
+        if confirm("Remove “\(p.name)”?", info, ok: "Remove") {
             remove(id)
         }
     }
@@ -1698,7 +1723,7 @@ enum Entry {
                     PermissionCheck(name: "Claude Desktop data", purpose: "To save and restore each account’s login"),
                     PermissionCheck(name: "“Claude Safe Storage” in Keychain", purpose: "To check usage on every account. Choose Always Allow."),
                     PermissionCheck(name: "Chrome data", purpose: "To switch the Claude in Chrome extension",
-                                    problem: "macOS blocked access. Allow Claude Duo under Privacy & Security, then try again."),
+                                    problem: "macOS blocked access. Allow Twinring under Privacy & Security, then try again."),
                 ]
             }
             if CommandLine.arguments.contains("--parallel-demo") {
@@ -1760,8 +1785,7 @@ enum Entry {
                     var row: [String: Any] = ["account": index + 1]
                     do {
                         guard let email = profile.email, let org = profile.orgId else { throw SettingsSyncError("Account metadata is incomplete.") }
-                        let folder = state.settings.parallelDesktops ? DesktopStore.dataDirectory(profile.id)
-                            : (profile.id == state.activeId ? Paths.claudeData : Paths.profiles.appendingPathComponent(profile.id.uuidString))
+                        let folder = DesktopStore.loginFolder(profile.id, activeId: state.activeId, parallel: state.settings.parallelDesktops)
                         let login = try UsageClient.login(cookiesDB: folder.appendingPathComponent("Cookies"))
                         let api = try ClaudeSettingsClient(sessionKey: login.sessionKey, org: org, readOnly: true)
                         defer { api.close() }
@@ -1805,8 +1829,7 @@ enum Entry {
                     throw SettingsSyncError("Choose two saved profile IDs with known email addresses and organizations.")
                 }
                 func client(_ profile: Profile) throws -> ClaudeSettingsClient {
-                    let dir = state.settings.parallelDesktops ? DesktopStore.dataDirectory(profile.id)
-                        : (profile.id == state.activeId ? Paths.claudeData : Paths.profiles.appendingPathComponent(profile.id.uuidString))
+                    let dir = DesktopStore.loginFolder(profile.id, activeId: state.activeId, parallel: state.settings.parallelDesktops)
                     let login = try UsageClient.login(cookiesDB: dir.appendingPathComponent("Cookies"))
                     return try ClaudeSettingsClient(sessionKey: login.sessionKey, org: profile.orgId!, readOnly: true)
                 }
@@ -1837,8 +1860,7 @@ enum Entry {
                       let fromEmail = from.email, let toEmail = to.email,
                       let fromOrg = from.orgId, let toOrg = to.orgId else { throw SettingsSyncError("Choose two saved accounts.") }
                 func client(_ profile: Profile, org: String, readOnly: Bool) throws -> ClaudeSettingsClient {
-                    let dir = state.settings.parallelDesktops ? DesktopStore.dataDirectory(profile.id)
-                        : (profile.id == state.activeId ? Paths.claudeData : Paths.profiles.appendingPathComponent(profile.id.uuidString))
+                    let dir = DesktopStore.loginFolder(profile.id, activeId: state.activeId, parallel: state.settings.parallelDesktops)
                     let login = try UsageClient.login(cookiesDB: dir.appendingPathComponent("Cookies"))
                     return try ClaudeSettingsClient(sessionKey: login.sessionKey, org: org, readOnly: readOnly)
                 }
