@@ -3,16 +3,17 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key><string>dev.marb.claudeduo</string>
-	<key>CFBundleName</key><string>Claude Duo</string>
-	<key>CFBundleDisplayName</key><string>Claude Duo</string>
-	<key>CFBundleExecutable</key><string>ClaudeDuo</string>
-	<key>CFBundleIconFile</key><string>ClaudeDuo.icns</string>
+	<key>CFBundleName</key><string>Twinring</string>
+	<key>CFBundleDisplayName</key><string>Twinring</string>
+	<key>CFBundleExecutable</key><string>Twinring</string>
+	<key>CFBundleIconFile</key><string>Twinring.icns</string>
 	<key>NSHumanReadableCopyright</key><string>© 2026 Marb Dev. MIT License.</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>0.5.4</string>
+	<key>CFBundleShortVersionString</key><string>0.5.10</string>
 	<key>CFBundleVersion</key><string>11</string>
 	<key>LSMinimumSystemVersion</key><string>13.0</string>
 	<key>LSUIElement</key><true/>
+	<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Claude sign-in link</string><key>CFBundleURLSchemes</key><array><string>claude</string></array></dict></array>
 	<key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>

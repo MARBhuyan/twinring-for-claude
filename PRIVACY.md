@@ -1,9 +1,9 @@
-# Claude Duo privacy and local data
+# Twinring for Claude: privacy and local data
 
 Developer/maintainer: Marb Dev — https://marb.dev/
 
-Claude Duo stores account metadata, saved sign-ins and private backups under
-`~/Library/Application Support/ClaudeDuo`. Data from an older install, if found
+Twinring stores account metadata, saved sign-ins and private backups under
+`~/Library/Application Support/ClaudeDuo` (the folder keeps the app's earlier name so existing accounts carry over). Data from an older install, if found
 under `~/Library/Application Support/ClaudeSwitcher`, is copied once and left
 untouched. These folders contain sensitive data and must never be included in public reports.
 
@@ -21,7 +21,7 @@ Claude.app or its signature. Uninstall restores the previous managed value
 unless the user has since changed it to another value. Claude may need to
 restart to show a changed preference.
 
-There is no analytics endpoint added by Claude Duo. Website links open marb.dev
+There is no analytics endpoint added by Twinring. Website links open marb.dev
 only when used. Claude Desktop, Google Chrome and their extensions have their
 own data practices and service terms. This statement is a source-based
 inventory, not an independent security certification.

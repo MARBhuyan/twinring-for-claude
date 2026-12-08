@@ -1,4 +1,4 @@
-Claude Duo
+Twinring for Claude (formerly Claude Duo)
 Designed, developed and maintained by Marb Dev — https://marb.dev/
 
 Third-party notices
@@ -6,5 +6,5 @@ Some early account-switching code is adapted from an MIT-licensed open-source
 project (https://github.com/bsuper/claude-switcher). Its copyright notice is
 kept in the LICENSE file as the MIT License requires.
 
-Claude is a trademark of Anthropic, PBC. Claude Duo is independent software
-and is not affiliated with, sponsored by or endorsed by Anthropic.
+Claude is a trademark of Anthropic, PBC. Twinring for Claude is independent,
+unofficial software and is not affiliated with, sponsored by or endorsed by Anthropic.

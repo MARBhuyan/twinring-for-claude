@@ -1,3 +1,96 @@
+# 0.5.10 — renamed to Twinring (preview)
+
+- **Public name: Twinring for Claude.** The GitHub project is `twinring-for-claude` and is described as an unofficial
+  tool for Claude Desktop, not affiliated with Anthropic. The app itself still shows the short name Twinring.
+
+- **Claude Duo is now Twinring.** New name everywhere you see it: the app, menu bar panel, About window,
+  notifications, Dock shortcuts ("Twinring · Name"), the installer, README and docs. Backups made as
+  "Claude Duo" still restore.
+- **Installed as `~/Applications/Twinring.app`.** The installer archives the old `ClaudeDuo.app` into
+  `app-backups`, installs Twinring, then removes the old copy, so there is never a second copy. The generated
+  account shortcuts move from `~/Applications/Claude Duo Accounts` to `Twinring Accounts` and are rebuilt when
+  an account is opened (re-pin them to the Dock if you had pinned them).
+- **Accounts and settings are unchanged.** The bundle ID (`dev.marb.claudeduo`) and the data folder
+  (`~/Library/Application Support/ClaudeDuo`) keep their earlier names on purpose so every login carries over.
+  A full internal rename can come later with a migration.
+- New SEO-friendly README with a FAQ. The five-hour session restart is unchanged.
+
+# 0.5.9 — remove accounts, sign-in routing, name toast (preview)
+
+- **Remove works with separate desktops.** "Remove…" is no longer greyed out for an account whose desktop is
+  closed. Nothing is deleted: the account's desktop data moves to a private archive
+  (`~/Library/Application Support/ClaudeDuo/removed-accounts/`) and only that account's Dock shortcut is deleted.
+  Other accounts are untouched. An account that is still open, or that lives in the normal Claude app, is kept
+  and Claude Duo says why.
+- **Sign-in link goes to the right account.** The browser's "Open in Claude" link (claude://) used to land in
+  whichever Claude window macOS picked, often another account. Adding an account (or the new
+  "Sign In to This Account…" item in the account's ⋯ menu) now makes Claude Duo the claude:// handler only
+  until the link arrives, forwards it to that account's own Claude window, then gives the link type back to
+  Claude straight away (also after 15 minutes, or when Claude Duo quits; a leftover from a crash is repaired
+  at the next launch). The browser may say "Open in Claude Duo" during this step.
+- **Account name is a toast.** The floating name tag shows for about 2.5 seconds when that account's Claude
+  comes to the front, then disappears. The red name badge on the Dock icon is gone (the icon already carries
+  the name). Setting renamed "Show the account name briefly when this Claude opens".
+- Not changed: Claude's own orange Dock icon still appears next to each account's shortcut. It belongs to
+  Claude.app, which Claude Duo never patches. The five-hour session restart is unchanged.
+
+# 0.5.8 — one copy, steady signature (preview)
+
+- **Installer keeps exactly one Claude Duo.** After installing, it deletes the build copy
+  (`build/ClaudeDuo.app`), which had the same app identity as the installed app and could confuse macOS
+  permissions. The only copy is `~/Applications/ClaudeDuo.app`.
+- **Steady signature.** The build now signs with your first "Apple Development" certificate automatically
+  (or `DUO_SIGNING_IDENTITY` if set; `--adhoc` forces the old behaviour). The signature no longer changes on
+  every update, so macOS keeps Full Disk Access after the one-time grant. Without a certificate it falls
+  back to ad-hoc signing and may ask for access again after updates.
+- No app behaviour changes.
+
+# 0.5.7 — account themes (preview)
+
+- **New Dock icon per account:** a glass-style tile in the account's colour, a ring around the centre that
+  shows that account's 5-hour usage (refreshed about every 30 s), the account's letter or a symbol, and a
+  name tag along the bottom. The old "LIGHT / DARK" label is gone.
+- **Seven theme colours:** Ocean, Violet, Ember, Forest, Rose, Sky and Graphite. Pick one with the swatches
+  in Customize, and choose the centre of the icon: letter, bolt, star, leaf or heart. New accounts start
+  with Ocean (first) and Violet (others). Saved colours and settings from older versions keep working
+  (old Blue is now called Sky, Purple is Violet, Green is Forest, Orange is Ember).
+- **Same colours everywhere:** the menu bar rings and numbers for open accounts use each account's colour
+  (orange or red still take over near the limit), the panel card gets a matching colour tab and shows
+  "Theme · Light/Dark", and the floating badge uses the same colour.
+- Claude's own window can only be Light, Dark or System; its colours are not changed.
+- The five-hour session restart is unchanged.
+
+# 0.5.6 — open a second account without closing Claude (preview)
+
+- **New "Both" button** on each other account (one-account mode). It opens that account in its own window
+  next to the Claude you are already using, turns on separate desktops, and closes nothing. The new window
+  is built from the account's saved login, never from the running app's files. The account you were using
+  stays in the normal Claude app (counted as open, with Focus / Quit This Desktop working on it); it gets
+  no named shortcut until you do a full "Enable separate desktops". Needs a saved login for the other
+  account (switch to it once if Duo has none).
+- **Enable separate desktops now opens every account** right after Claude closes for the one-time copy,
+  instead of leaving you to open them one by one.
+- Turning separate desktops off saves the original app's login first when "Both" was used.
+- Usage, sync and CLI tools find each account's login through one shared rule (`DesktopStore.loginFolder`).
+- The five-hour session restart is unchanged.
+
+# 0.5.5 — separate desktops: Dock fix and two rings (preview)
+
+- **Dock shortcut no longer looks frozen.** Clicking an account's Dock icon after its Claude window was
+  minimized (or hidden) now brings the window back: Claude Duo sends the same "reopen" message the Dock
+  sends, un-hides the app, and restores minimized windows through Accessibility when macOS has already
+  allowed it (no new prompt). Cmd-Tab to the shortcut forwards to Claude too. The same restore is used by
+  Open / Focus in the panel.
+- **Quit from the Dock always finishes.** The shortcut asks only its own Claude to quit, asks again after
+  4 s, and closes itself after 8 s even if Claude is still open (Claude then keeps running). Before, it
+  could wait 30 s and then refuse to quit. Quitting while Claude is still starting now waits for it.
+- The shortcut now opts out of App Nap and automatic termination, so its Dock icon stays responsive.
+- **Menu bar with separate desktops:** two open accounts now show two rings (outer = first account, inner =
+  second), each with its 5-hour usage; the number text shows both (e.g. "2%  18%"). One open account
+  shows one ring. Rings turn orange at 70 % and red at 90 % as before. Any usage above 0 % now draws a
+  small visible arc. The tooltip lists each open account with its reset time.
+- The five-hour session restart is unchanged.
+
 # 0.5.4 — public release polish (preview)
 
 - New public README: features, requirements, install, build, privacy and uninstall.

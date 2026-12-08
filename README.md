@@ -1,24 +1,34 @@
-# Claude Duo
+# Twinring for Claude — multiple Claude Desktop accounts on one Mac
 
-**Multiple Claude accounts, one Mac.** Claude Duo is a native macOS menu bar app for people who use more than one Claude account. It shows your usage at a glance, switches accounts in one click and can run each account in its own Claude Desktop window side by side.
+**Twinring for Claude is a free, unofficial macOS menu bar app that manages multiple Claude Desktop accounts.** See your 5-hour and weekly Claude usage at a glance, switch between Claude accounts in one click, and run each account in its own Claude Desktop window side by side.
 
-Designed and developed by **[Marb Dev](https://marb.dev/)**.
+Designed and developed by **[Marb Dev](https://marb.dev/)**. Twinring for Claude was previously called *Claude Duo*. The app appears as **Twinring** in your menu bar.
 
-![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black) ![Swift](https://img.shields.io/badge/Swift-SwiftUI%20%2B%20AppKit-orange) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black) ![Swift](https://img.shields.io/badge/Swift-SwiftUI%20%2B%20AppKit-orange) ![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Free](https://img.shields.io/badge/price-free-brightgreen)
 
 ---
 
+## Why Twinring for Claude
+
+If you use a personal and a work Claude account (or more), Claude Desktop only lets you be signed in to one at a time. Twinring is a Claude account switcher and usage tracker for Mac:
+
+- **Switch Claude accounts** without signing out and in again.
+- **Track Claude usage limits:** the 5-hour window and the weekly limit for every account, with reset times.
+- **Use two Claude accounts at once** in separate Claude Desktop windows, each with its own Dock icon and colour.
+
 ## Features
 
-**Usage at a glance**
+**Claude usage tracker (menu bar)**
 - Menu bar ring with the active account's 5-hour usage, plus an inner ring for weekly usage. Turns orange at 70 % and red at 90 %.
 - A compact Liquid Glass panel with 5-hour and weekly usage for every account and their reset times.
 - Optional alert when an account's 5-hour limit resets.
 - Claude status light: a red dot in the menu bar when claude.ai or Claude Code reports a problem.
 
-**Accounts**
+**Multiple Claude accounts**
 - One-click switching between saved Claude Desktop logins. Claude is closed gracefully and your login is backed up before every switch.
-- **Separate desktops:** run every account in its own Claude window at the same time, each with its own Dock icon, colour, light/dark look and Chrome profile.
+- **Separate desktops:** run every account in its own Claude window at the same time, each with its own Dock icon, colour theme, light/dark look and Chrome profile.
+- Sign-in links ("Open in Claude") are routed to the account you are adding, not to another window.
+- Remove an account safely: its data is archived, not deleted.
 - Optional auto-switch to the least-used account when a limit is close.
 - Shared local Claude Code and Cowork sessions across accounts.
 
@@ -39,35 +49,54 @@ Designed and developed by **[Marb Dev](https://marb.dev/)**.
 ## Install
 
 ```bash
-git clone https://github.com/MARBhuyan/claude-duo.git
-cd claude-duo
+git clone https://github.com/MARBhuyan/twinring-for-claude.git
+cd twinring-for-claude
 bash install.sh
 ```
 
-The installer builds the app, checks it, installs it to `~/Applications/ClaudeDuo.app` and keeps your previous version until the new one is confirmed working. To update, pull the latest code and run `bash install.sh` again.
+The installer builds the app, checks it, installs it to `~/Applications/Twinring.app` and keeps your previous version until the new one is confirmed working. To update, pull the latest code and run `bash install.sh` again.
 
-Claude Duo is built and ad-hoc signed on your own Mac, so no notarized download is needed.
+Twinring is built and signed on your own Mac, so no notarized download is needed.
+
+**Coming from Claude Duo?** Just run `bash install.sh`. Your accounts and settings carry over, and the old `ClaudeDuo.app` is archived and replaced, so you never end up with two copies.
 
 ## Getting started
 
-1. Open Claude Duo from the menu bar.
+1. Open Twinring from the menu bar.
 2. Sign in to Claude Desktop with your first account, then choose **Add Account**. Repeat for each account.
 3. Open **Settings** (gear icon) to choose the menu bar style, turn on separate desktops, alerts, sync and more.
 
-macOS may ask for Keychain access (to read your saved Claude login) and, for some features, Full Disk Access. Claude Duo explains each request when it is needed.
+macOS may ask for Keychain access (to read your saved Claude login) and, for some features, Full Disk Access. Twinring explains each request when it is needed.
+
+## FAQ
+
+**How do I use two Claude accounts on one Mac?**
+Install Twinring, add each account once, then switch in one click, or turn on *Separate desktops* to run them side by side.
+
+**Can I see my Claude 5-hour and weekly usage in the menu bar?**
+Yes. The ring shows the 5-hour window and an inner ring shows the weekly limit, with reset times in the panel.
+
+**Is Twinring free? Does it send my data anywhere?**
+It is free and open source (MIT). Everything stays on your Mac; it only talks to claude.ai and status.claude.com.
+
+**Does it modify Claude Desktop?**
+No. Claude.app is never modified, patched or re-signed.
+
+**Does it help get around Claude usage limits?**
+No. It shows your limits and helps you manage accounts you are allowed to use. See *Good to know* below.
 
 ## Build and test
 
 ```bash
-bash build.sh   # builds build/ClaudeDuo.app
-bash test.sh    # runs the automated test suites with temporary test data
+bash build.sh     # builds build/Twinring.app
+bash test.sh      # runs the automated test suites with temporary test data
 ```
 
 Set `DUO_SIGNING_IDENTITY` to sign with your own developer certificate instead of ad-hoc signing.
 
 ## Privacy
 
-- Everything stays on your Mac, in `~/Library/Application Support/ClaudeDuo`. Saved logins and backups are private (owner-only).
+- Everything stays on your Mac, in `~/Library/Application Support/ClaudeDuo` (the folder keeps the app's earlier name so existing accounts carry over). Saved logins and backups are private (owner-only).
 - No analytics and no tracking. The app talks only to claude.ai and status.claude.com, and runs Claude Code only if you turn on the five-hour restart.
 - Claude.app is never modified, patched or re-signed.
 
@@ -82,13 +111,13 @@ bash uninstall.sh --purge  # also removes saved accounts and settings
 
 ## Good to know
 
-Usage and sync features use claude.ai web endpoints that are not officially documented and may change. Use Claude Duo only with accounts you are allowed to use, and within your plan's terms. It is not a way to get around usage limits or account restrictions.
+Usage and sync features use claude.ai web endpoints that are not officially documented and may change. Use Twinring only with accounts you are allowed to use, and within your plan's terms. It is not a way to get around usage limits or account restrictions.
 
 ## License
 
 Released under the [MIT License](LICENSE). See [NOTICE](NOTICE) for third-party notices.
 
-Claude is a trademark of Anthropic, PBC. Claude Duo is independent software and is not affiliated with or endorsed by Anthropic.
+Claude is a trademark of Anthropic, PBC. Twinring for Claude is independent, unofficial software. It is not affiliated with, sponsored by or endorsed by Anthropic.
 
 ---
 
