@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy a legacy switcher installation into Claude Duo; never overwrite existing state."""
+"""Copy a legacy switcher installation into Twinring; never overwrite existing state."""
 import argparse, fcntl, json, os, shutil, tempfile
 from pathlib import Path
 
@@ -34,7 +34,7 @@ def migrate(old: Path, new: Path) -> bool:
         os.chmod(stage / 'state.json', 0o600)
         if new.exists():
             if any(p.is_file() or p.is_symlink() for p in new.rglob('*')):
-                raise RuntimeError('Claude Duo already contains data. It was kept unchanged.')
+                raise RuntimeError('Twinring already contains data. It was kept unchanged.')
             shutil.rmtree(new)  # Only empty directories, such as those made by a demo render.
         stage.rename(new)
         return True
