@@ -1,20 +1,27 @@
-# Twinring for Claude — multiple Claude Desktop accounts on one Mac
+# Twinring for Claude: use two (or more) Claude accounts on one Mac
 
-**Twinring for Claude is a free, unofficial macOS menu bar app that manages multiple Claude Desktop accounts.** See your 5-hour and weekly Claude usage at a glance, switch between Claude accounts in one click, and run each account in its own Claude Desktop window side by side.
+<p align="center"><img src="assets/twinring-banner.png" alt="Twinring for Claude: run multiple Claude Desktop accounts side by side on a Mac, with 5-hour and weekly usage in the menu bar" width="820"></p>
 
-Designed and developed by **[Marb Dev](https://marb.dev/)**. Twinring for Claude was previously called *Claude Duo*. The app appears as **Twinring** in your menu bar.
+**Twinring for Claude is a free, open-source macOS menu bar app for people with more than one Claude account.** Run a work and a personal Claude account at the same time in separate Claude Desktop windows, switch Claude accounts in one click without logging out, and see every account's 5-hour and weekly usage limits in the menu bar.
 
-![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black) ![Swift](https://img.shields.io/badge/Swift-SwiftUI%20%2B%20AppKit-orange) ![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Free](https://img.shields.io/badge/price-free-brightgreen)
+Made by **[Marb Dev](https://marb.dev/)**. Unofficial; not affiliated with Anthropic. Previously called *Claude Duo*. The app shows as **Twinring** in your menu bar.
+
+![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black) ![Swift](https://img.shields.io/badge/Swift-SwiftUI%20%2B%20AppKit-orange) ![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Free](https://img.shields.io/badge/price-free-brightgreen) [![Latest release](https://img.shields.io/github/v/release/MARBhuyan/twinring-for-claude)](https://github.com/MARBhuyan/twinring-for-claude/releases/latest)
+
+**[Download / install](#install)** · [Features](#features) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
 
 ---
 
-## Why Twinring for Claude
+## The problem it solves
 
-If you use a personal and a work Claude account (or more), Claude Desktop only lets you be signed in to one at a time. Twinring is a Claude account switcher and usage tracker for Mac:
+Claude Desktop signs in to **one account at a time**. If you have a company Team or Enterprise account and a personal Pro or Max account, or a few client accounts, you keep signing out, signing back in and losing your place. There is no built-in account switcher in the Claude app.
 
-- **Switch Claude accounts** without signing out and in again.
-- **Track Claude usage limits:** the 5-hour window and the weekly limit for every account, with reset times.
-- **Use two Claude accounts at once** in separate Claude Desktop windows, each with its own Dock icon and colour.
+Twinring fixes that on macOS:
+
+- **Two Claude accounts at once:** each account opens in its own Claude Desktop window with its own login, Dock icon and colour, so you can keep both open side by side.
+- **One-click Claude account switcher:** move between saved logins without signing out.
+- **Claude usage tracker:** the 5-hour window and weekly limit for every account, with reset times, in the menu bar.
+- **Claude in the notch:** peek at what Claude is doing from any app, and get a "Claude is done" card when it finishes.
 
 ## Features
 
@@ -82,14 +89,29 @@ macOS may ask for Keychain access (to read your saved Claude login) and, for som
 
 ## FAQ
 
-**How do I use two Claude accounts on one Mac?**
-Install Twinring, add each account once, then switch in one click, or turn on *Separate desktops* to run them side by side.
+**Can I use two Claude accounts on the same Mac?**
+Yes. Add each account to Twinring once, then turn on *Separate desktops*. Each account gets its own Claude Desktop window and login, so a work and a personal account can be open at the same time.
+
+**Can I be logged in to two Claude accounts at the same time?**
+In Claude Desktop alone, no: it holds one login. With Twinring's separate desktops, yes: every account runs in its own copy of the Claude window, side by side.
+
+**How do I switch Claude accounts without logging out?**
+Click the Twinring icon in the menu bar and press *Switch* next to the account. Twinring closes Claude gracefully, backs up the current login and opens the other account.
+
+**Does it work for Claude Pro, Max, Team and Enterprise accounts?**
+It works with the Claude Desktop logins you already have, whatever the plan. Usage rings show the limits that claude.ai reports for each account.
 
 **Can I see my Claude 5-hour and weekly usage in the menu bar?**
-Yes. The ring shows the 5-hour window and an inner ring shows the weekly limit, with reset times in the panel.
+Yes. The outer ring shows the active account's 5-hour window and the inner ring the weekly limit; the panel lists every account with reset times.
+
+**Does it work with Claude Code and Cowork?**
+Local Claude Code and Cowork sessions can be shared across accounts, and an optional five-hour session restart uses your installed Claude Code.
+
+**Is there a Windows or Linux version?**
+No. Twinring is a native macOS app (macOS 13 or later).
 
 **Is Twinring free? Does it send my data anywhere?**
-It is free and open source (MIT). Everything stays on your Mac; it only talks to claude.ai, status.claude.com and GitHub (to check for updates).
+It is free and open source (MIT). Everything stays on your Mac. It only talks to claude.ai, status.claude.com and GitHub (to check for updates).
 
 **Does it modify Claude Desktop?**
 No. Claude.app is never modified, patched or re-signed.
