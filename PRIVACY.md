@@ -21,6 +21,16 @@ Claude.app or its signature. Uninstall restores the previous managed value
 unless the user has since changed it to another value. Claude may need to
 restart to show a changed preference.
 
+The optional notch preview (Settings → Notch) uses macOS Screen Recording permission
+to show a live picture of the user's own Claude window while the preview is open.
+Frames stay in memory, are never written to disk or sent anywhere, and capture stops
+when the preview closes. The "working" indicator reads only the CPU time of Claude's
+own processes.
+
+Update checks (Settings → General, on by default) send one anonymous request to
+api.github.com for the latest release of this repository; Update downloads that
+release's source from github.com. No account data is sent.
+
 There is no analytics endpoint added by Twinring. Website links open marb.dev
 only when used. Claude Desktop, Google Chrome and their extensions have their
 own data practices and service terms. This statement is a source-based
@@ -35,5 +45,5 @@ account writes.
 
 When enabled, five-hour session restart sends the fixed prompt “Reply with Ready.”
 through the locally installed Claude Code CLI using the matching subscription
-login. Duo keeps the selection, observed reset and attempt markers locally.
+login. Twinring keeps the selection, observed reset and attempt markers locally.
 The selection is excluded from exported settings.

@@ -1,15 +1,27 @@
 import AppKit
 import SwiftUI
 
+enum SettingsSyncMode {
+    case settings, memory, preferences
+
+    var title: String {
+        switch self {
+        case .settings: return "Sync Settings"
+        case .memory: return "Sync Memory"
+        case .preferences: return "Sync Claude Preferences"
+        }
+    }
+}
+
 @MainActor
 final class SettingsSyncWindow: NSObject, NSWindowDelegate {
     private static var current: SettingsSyncWindow?
     let controller: SettingsSyncController
     private let window: NSWindow
-    static func show(model: AppModel, memoryOnly: Bool = false) {
+    static func show(model: AppModel, mode: SettingsSyncMode = .settings) {
         model.reconcileActiveAccount()
         if let current {
-            if current.controller.memoryOnly == memoryOnly || current.controller.running {
+            if current.controller.mode == mode || current.controller.running {
                 if current.controller.memoryOnly && !current.controller.running { current.controller.refreshActiveTarget() }
                 current.window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return
             }
@@ -17,18 +29,18 @@ final class SettingsSyncWindow: NSObject, NSWindowDelegate {
             current.window.close()
             Self.current = nil
         }
-        let owner = SettingsSyncWindow(model: model, memoryOnly: memoryOnly)
+        let owner = SettingsSyncWindow(model: model, mode: mode)
         current = owner
         NSApp.activate(ignoringOtherApps: true)
         owner.window.center()
         owner.window.makeKeyAndOrderFront(nil)
     }
-    private init(model: AppModel, memoryOnly: Bool) {
-        controller = SettingsSyncController(model: model, memoryOnly: memoryOnly)
+    private init(model: AppModel, mode: SettingsSyncMode) {
+        controller = SettingsSyncController(model: model, mode: mode)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 570, height: 650),
                           styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         super.init()
-        window.title = memoryOnly ? "Sync Memory" : "Sync Settings"
+        window.title = mode.title
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.contentView = NSHostingView(rootView: SettingsSyncView(controller: controller))
@@ -40,7 +52,9 @@ final class SettingsSyncWindow: NSObject, NSWindowDelegate {
 @MainActor
 final class SettingsSyncController: ObservableObject {
     let model: AppModel
-    let memoryOnly: Bool
+    let mode: SettingsSyncMode
+    var memoryOnly: Bool { mode == .memory }
+    var preferencesOnly: Bool { mode == .preferences }
     @Published var sourceID: UUID { didSet { invalidatePreview() } }
     @Published var targetID: UUID { didSet { invalidatePreview() } }
     @Published var skills = true { didSet { invalidatePreview() } }
@@ -54,11 +68,12 @@ final class SettingsSyncController: ObservableObject {
     @Published var pendingMemoryImport: MemoryPendingImport?
     private var task: Task<Void, Never>?
     private var memoryPreviewFingerprint: String?
-    init(model: AppModel, memoryOnly: Bool = false) {
+    private var preferencesPreview: SettingsSyncPlan?
+    init(model: AppModel, mode: SettingsSyncMode = .settings) {
         self.model = model
-        self.memoryOnly = memoryOnly
+        self.mode = mode
         let profiles = model.state.profiles
-        if memoryOnly {
+        if mode == .memory {
             let active = model.state.activeId ?? profiles.first?.id ?? UUID()
             targetID = active
             sourceID = profiles.first { $0.id != active }?.id ?? UUID()
@@ -73,11 +88,16 @@ final class SettingsSyncController: ObservableObject {
             sourceID = chosenSource
             targetID = profiles.first { $0.id == storedTarget && $0.id != chosenSource }?.id
                 ?? profiles.first { $0.id != chosenSource }?.id ?? UUID()
+            if mode == .preferences {
+                skills = false
+                plugins = false
+                status = "Choose a source and destination, then preview the changes."
+            }
         }
     }
     var pendingMemoryExists: Bool { memory && MemorySyncHistory.hasPending(root: Paths.support, source: sourceID, target: targetID) }
     var valid: Bool { sourceID != targetID && (skills || plugins || preferences || memory) && model.state.profiles.count > 1 }
-    var canSync: Bool { valid && (!memoryOnly || memoryPreviewFingerprint != nil) && !pendingMemoryExists }
+    var canSync: Bool { valid && (!memoryOnly || memoryPreviewFingerprint != nil) && (!preferencesOnly || (preferencesPreview?.changes ?? 0) > 0) && !pendingMemoryExists }
     func refreshActiveTarget() {
         guard memoryOnly, !model.state.settings.parallelDesktops else { return }
         model.reconcileActiveAccount()
@@ -90,6 +110,7 @@ final class SettingsSyncController: ObservableObject {
         status = memoryOnly ? (model.state.settings.parallelDesktops ? "Preview first. Choose a source and destination account." : "Preview first. The active account is the destination.") : "Ready. Nothing syncs until you click Sync Now or Preview."
         detail = ""; reportFolder = nil
         memoryPreviewFingerprint = nil
+        preferencesPreview = nil
         reloadMemoryRequest()
     }
     func reloadMemoryRequest() {
@@ -133,6 +154,10 @@ final class SettingsSyncController: ObservableObject {
     func start(previewOnly: Bool) {
         model.reconcileActiveAccount()
         reloadMemoryRequest()
+        if preferencesOnly && !previewOnly && (preferencesPreview?.changes ?? 0) == 0 {
+            status = "Preview preferences before syncing."
+            return
+        }
         if !previewOnly && pendingMemoryExists {
             status = "The earlier memory request needs review. Check status or inspect the destination before another import."
             return
@@ -161,6 +186,8 @@ final class SettingsSyncController: ObservableObject {
         let sourceDB = model.loginDirectory(sourceID).appendingPathComponent("Cookies")
         let targetDB = model.loginDirectory(targetID).appendingPathComponent("Cookies")
         let includeSkills = skills, includePlugins = plugins, includePreferences = preferences, includeMemory = memory
+        let approvedPreferences = preferencesPreview
+        preferencesPreview = nil
         let approvedMemoryFingerprint = memoryPreviewFingerprint
         let memoryBaseline = includeMemory ? MemorySyncHistory.load(root: Paths.support, source: sourceID, target: targetID) : [:]
         let historyKey = "settingsSync.plugins.\(sourceID.uuidString).\(targetID.uuidString)"
@@ -180,7 +207,15 @@ final class SettingsSyncController: ObservableObject {
                 let plan = try await SettingsSyncPlan.build(sourceAPI: clients.0, targetAPI: clients.1,
                                                             sourceEmail: sourceEmail, targetEmail: targetEmail,
                                                             includeSkills: includeSkills, includePlugins: includePlugins, includePreferences: includePreferences,
-                                                            previouslySyncedPlugins: history)
+                                                            previouslySyncedPlugins: history, safePreferencesOnly: preferencesOnly)
+                if preferencesOnly && !previewOnly {
+                    guard approvedPreferences?.source.accountID == plan.source.accountID,
+                          approvedPreferences?.target.accountID == plan.target.accountID,
+                          approvedPreferences?.target.preferences == plan.target.preferences,
+                          approvedPreferences?.preferences == plan.preferences else {
+                        throw SettingsSyncError("Preferences changed since Preview. Preview again before syncing.")
+                    }
+                }
                 let memoryPlan = includeMemory ? try await MemorySyncPlan.build(sourceAPI: clients.0, targetAPI: clients.1,
                                                                                baseline: memoryBaseline) : nil
                 if !previewOnly, let memoryPlan, approvedMemoryFingerprint != memoryPlan.fingerprint {
@@ -201,8 +236,10 @@ final class SettingsSyncController: ObservableObject {
                                      "Source: \(plan.source.skills.filter(\.own).count) custom skills, \(plan.source.plugins.count) enabled plugins.",
                                      "Destination: \(plan.target.skills.filter(\.own).count) custom skills, \(plan.target.plugins.count) enabled plugins.", ""]
                                     + lines + [""] + plan.notes
-                detail = (memoryOnly ? memoryLines : settingsLines).joined(separator: "\n")
+                let preferenceLines = ["From: \(sourceEmail)", "To: \(targetEmail)", ""] + lines + [""] + plan.notes
+                detail = (memoryOnly ? memoryLines : (preferencesOnly ? preferenceLines : settingsLines)).joined(separator: "\n")
                 if previewOnly {
+                    if preferencesOnly { preferencesPreview = plan }
                     memoryPreviewFingerprint = memoryPlan?.fingerprint
                     status = memoryOnly ? "Preview: \(memoryPlan?.summary ?? "no memory changes"). No changes made."
                         : "Preview only: \(plan.summary). No changes made."
@@ -263,8 +300,8 @@ struct SettingsSyncView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(controller.memoryOnly ? "Sync Memory" : "Sync Settings").font(.title2.weight(.semibold))
-                Text(controller.memoryOnly ? (controller.model.state.settings.parallelDesktops ? "Copy new or changed memory between the selected accounts." : "Copy new or changed memory from the other account to the active account.") : "Copy skills, catalog plugin states and supported cloud preferences from one account to another.")
+                Text(controller.mode.title).font(.title2.weight(.semibold))
+                Text(controller.memoryOnly ? (controller.model.state.settings.parallelDesktops ? "Copy new or changed memory between the selected accounts." : "Copy new or changed memory from the other account to the active account.") : (controller.preferencesOnly ? "Copy response font, voice and voice speed between saved Claude accounts." : "Copy skills, catalog plugin states and supported cloud preferences from one account to another."))
                     .font(.callout).foregroundStyle(.secondary)
             }
             VStack(spacing: 10) {
@@ -281,7 +318,7 @@ struct SettingsSyncView: View {
                     accountPicker("To", selection: $controller.targetID)
                 }
             }.disabled(controller.running)
-            if !controller.memoryOnly {
+            if controller.mode == .settings {
                 HStack(spacing: 22) {
                     Toggle("Skills", isOn: $controller.skills)
                     Toggle("Plugins", isOn: $controller.plugins)
@@ -299,6 +336,9 @@ struct SettingsSyncView: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.10)))
+            } else if controller.preferencesOnly {
+                Text("Preview is required. The selected source values replace the corresponding destination values.")
+                    .font(.caption).foregroundStyle(.secondary)
             } else {
                 Text("Source wins for supported items; destination-only items stay. Privacy, network and computer permissions, connectors and local app preferences are excluded.")
                     .font(.caption).foregroundStyle(.secondary)

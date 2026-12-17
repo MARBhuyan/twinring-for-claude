@@ -130,6 +130,14 @@ struct Settings: Codable, Equatable {
     var menuBarStyle: MenuBarStyle = .rings
     var resetAlerts: ResetAlerts = .heavy
     var sessionRestartProfile: UUID?
+    // 0.6.0
+    var notchEnabled = true
+    var notchOpensOnClick = false        // false = opens on hover
+    var notchProfile: UUID?              // nil = Auto (the account that is working first)
+    var notifyWhenDone = true
+    var hideEmails = false
+    // 0.6.5
+    var autoCheckUpdates = true
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -150,6 +158,12 @@ struct Settings: Codable, Equatable {
         menuBarStyle = (try? c.decodeIfPresent(MenuBarStyle.self, forKey: .menuBarStyle)) ?? d.menuBarStyle
         sessionRestartProfile = try? c.decodeIfPresent(UUID.self, forKey: .sessionRestartProfile)
         resetAlerts = (try? c.decodeIfPresent(ResetAlerts.self, forKey: .resetAlerts)) ?? d.resetAlerts
+        notchEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .notchEnabled)) ?? d.notchEnabled
+        notchOpensOnClick = (try? c.decodeIfPresent(Bool.self, forKey: .notchOpensOnClick)) ?? d.notchOpensOnClick
+        notchProfile = try? c.decodeIfPresent(UUID.self, forKey: .notchProfile)
+        notifyWhenDone = (try? c.decodeIfPresent(Bool.self, forKey: .notifyWhenDone)) ?? d.notifyWhenDone
+        hideEmails = (try? c.decodeIfPresent(Bool.self, forKey: .hideEmails)) ?? d.hideEmails
+        autoCheckUpdates = (try? c.decodeIfPresent(Bool.self, forKey: .autoCheckUpdates)) ?? d.autoCheckUpdates
     }
 }
 
@@ -289,6 +303,18 @@ struct FetchResult {
     var weeklyCapacityAvailable: Bool
 }
 
+/// Resumes a continuation exactly once, from whichever task finishes first.
+final class ResumeOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+    func run(_ body: () -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        guard !done else { return }
+        done = true
+        body()
+    }
+}
+
 enum UsageClient {
     static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -313,6 +339,30 @@ enum UsageClient {
         case 403: throw AppError("claude.ai refused the request (HTTP 403)")
         default: throw AppError("claude.ai returned HTTP \(status)")
         }
+    }
+
+    /// Runs `fetch` off the main thread and gives up after `seconds`, so one stuck account (a slow network,
+    /// a busy cookie store) can never block every later refresh.
+    static func fetchWithTimeout(cookiesDB: URL, knownOrg: String?, wantEmail: Bool,
+                                 seconds: Double = 25) async -> Result<FetchResult, Error> {
+        await withCheckedContinuation { (cont: CheckedContinuation<Result<FetchResult, Error>, Never>) in
+            let once = ResumeOnce()
+            Task.detached {
+                let r = await Task.detached { try await UsageClient.fetch(cookiesDB: cookiesDB, knownOrg: knownOrg, wantEmail: wantEmail) }.result
+                once.run { cont.resume(returning: r) }
+            }
+            Task.detached {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                once.run { cont.resume(returning: .failure(AppError("claude.ai didn’t answer in time — will retry"))) }
+            }
+        }
+    }
+
+    /// Network-type failures worth one quick retry. Sign-in problems are not retried.
+    static func isTransient(_ error: Error) -> Bool {
+        if error is URLError { return true }
+        let m = error.localizedDescription
+        return m.contains("in time") || m.contains("HTTP 5") || m.contains("HTTP 429") || m.contains("busy")
     }
 
     static func pickOrg(sessionKey: String) async throws -> String {
@@ -1058,7 +1108,9 @@ final class AppModel: ObservableObject {
 
     private var timer: Timer?
     private var sessionRestartTimer: Timer?
-    private var refreshing = false
+    @Published private(set) var refreshing = false
+    private var refreshQueued = false
+    private var wakeObserver: NSObjectProtocol?
     private var lastAutoPrompt: Date?
 
     init(autoRefresh: Bool = true) {
@@ -1079,6 +1131,13 @@ final class AppModel: ObservableObject {
             Task { await self?.refreshClaudeStatus() }
         }
         scheduleSessionRestartCheck()
+        // After sleep the network needs a moment; then refresh so old numbers never linger as 0 %.
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                await self?.refreshAll()
+            }
+        }
         if !state.settings.parallelDesktops { reconcileActiveAccount() }
         Task { await refreshClaudeStatus() }
         Task {
@@ -1141,18 +1200,32 @@ final class AppModel: ObservableObject {
 
     // MARK: Refresh
 
+    /// Never drops a request: if a refresh is already running, one more full pass runs right after it,
+    /// so pressing Refresh always ends with fresh numbers.
     func refreshAll() async {
-        guard !refreshing else { return }
-        if busy == nil && !state.settings.parallelDesktops { reconcileActiveAccount() }
+        if refreshing { refreshQueued = true; return }
         refreshing = true
-        defer { refreshing = false }
+        repeat {
+            refreshQueued = false
+            await refreshPass()
+        } while refreshQueued
+        refreshing = false
+    }
+
+    private func refreshPass() async {
+        if busy == nil && !state.settings.parallelDesktops { reconcileActiveAccount() }
         let history = UsageHistory.latestByOrg()
 
         for p in state.profiles {
             let db = loginDirectory(p.id).appendingPathComponent("Cookies")
             let restartEnabled = state.settings.sessionRestartProfile == p.id
             let org = p.orgId, wantEmail = p.email == nil || restartEnabled
-            let result = await Task.detached { try await UsageClient.fetch(cookiesDB: db, knownOrg: org, wantEmail: wantEmail) }.result
+            // Each check has a time limit and one retry for network hiccups (e.g. right after the Mac wakes).
+            var result = await UsageClient.fetchWithTimeout(cookiesDB: db, knownOrg: org, wantEmail: wantEmail)
+            if case .failure(let e) = result, UsageClient.isTransient(e) {
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                result = await UsageClient.fetchWithTimeout(cookiesDB: db, knownOrg: org, wantEmail: wantEmail)
+            }
             guard let i = state.profiles.firstIndex(where: { $0.id == p.id }) else { continue }
             switch result {
             case .success(let r):

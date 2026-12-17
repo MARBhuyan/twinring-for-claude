@@ -50,7 +50,34 @@ final class DuoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, 
         ResetNotifier.registerCategory()
         ResetNotifier.requestAuthorization(for: model.state.settings.resetAlerts)
         SignInRouter.shared.start()
+        NotchController.shared.start(model: model)
+        Updater.shared.start(model: model)
+        installEditMenu()
         redraw()
+    }
+
+    /// Menu-bar apps have no menu bar of their own, so ⌘C / ⌘V / ⌘A / ⌘Z did nothing in text fields
+    /// (prompt editor, rename boxes). A hidden main menu with a standard Edit menu brings them back.
+    private func installEditMenu() {
+        let main = NSMenu()
+        let appItem = NSMenuItem()
+        appItem.submenu = NSMenu(title: Brand.name)
+        main.addItem(appItem)
+        let editItem = NSMenuItem()
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        let plain = edit.addItem(withTitle: "Paste and Match Style", action: #selector(NSTextView.pasteAsPlainText(_:)), keyEquivalent: "v")
+        plain.keyEquivalentModifierMask = [.command, .option, .shift]
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = edit
+        main.addItem(editItem)
+        NSApp.mainMenu = main
     }
 
     func applicationWillTerminate(_ notification: Notification) { SignInRouter.shared.finish() }
@@ -60,6 +87,7 @@ final class DuoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, 
         let image = renderer.render(model: model, appearance: button.effectiveAppearance)
         if button.image !== image { button.image = image }
         button.toolTip = renderer.tooltip(model: model)
+        NotchController.shared.sync()
     }
 
     @objc private func togglePopover(_ sender: NSStatusBarButton) {

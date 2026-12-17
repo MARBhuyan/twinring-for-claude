@@ -90,11 +90,56 @@ enum PromptStore {
         return (try? JSONDecoder.app.decode([SavedPrompt].self, from: data)) ?? []
     }
 
-    static func save(_ prompts: [SavedPrompt]) {
-        try? FileManager.default.createDirectory(at: Paths.support, withIntermediateDirectories: true)
-        guard let data = try? JSONEncoder.app.encode(prompts) else { return }
-        try? data.write(to: url, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    /// Writes the library and reads it back. Returns false if the file on disk doesn't match.
+    @discardableResult
+    static func save(_ prompts: [SavedPrompt]) -> Bool {
+        do {
+            try FileManager.default.createDirectory(at: Paths.support, withIntermediateDirectories: true)
+            let data = try JSONEncoder.app.encode(prompts)
+            try data.write(to: url, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        } catch {
+            return false
+        }
+        return load().map(\.id) == prompts.map(\.id)
+    }
+
+    // MARK: Export / import
+
+    /// Readable Markdown: one "## Title" section per prompt. Import reads this format back.
+    static func markdown(_ prompts: [SavedPrompt]) -> String {
+        var out = "# Twinring prompts\n\nExported \(Date().formatted(date: .abbreviated, time: .shortened)) · \(prompts.count) prompt(s)\n"
+        for p in prompts {
+            out += "\n---\n\n## \(p.title.replacingOccurrences(of: "\n", with: " "))\n\n\(p.text.trimmingCharacters(in: .whitespacesAndNewlines))\n"
+        }
+        return out
+    }
+
+    /// Reads a Twinring JSON export, a Twinring settings backup, or the Markdown export.
+    static func parse(_ data: Data) -> [SavedPrompt]? {
+        if let list = try? JSONDecoder.app.decode([SavedPrompt].self, from: data) { return list }
+        if DuoBackup.check(data) == .ok, let backup = try? JSONDecoder.app.decode(DuoBackup.self, from: data) { return backup.prompts }
+        guard let text = String(data: data, encoding: .utf8), text.contains("\n## ") || text.hasPrefix("## ") else { return nil }
+        var result: [SavedPrompt] = []
+        let sections = ("\n" + text).components(separatedBy: "\n## ").dropFirst()
+        for section in sections {
+            var lines = section.components(separatedBy: "\n")
+            let title = lines.removeFirst().trimmingCharacters(in: .whitespaces)
+            var body = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            if body.hasSuffix("---") { body = String(body.dropLast(3)).trimmingCharacters(in: .whitespacesAndNewlines) }
+            if !title.isEmpty && !body.isEmpty { result.append(SavedPrompt(title: title, text: body)) }
+        }
+        return result.isEmpty ? nil : result
+    }
+
+    /// Adds prompts that aren't already there (same id, or same title and text). Returns how many were added.
+    static func merge(_ incoming: [SavedPrompt], into prompts: inout [SavedPrompt]) -> Int {
+        var added = 0
+        for p in incoming {
+            if prompts.contains(where: { $0.id == p.id || ($0.title == p.title && $0.text == p.text) }) { continue }
+            prompts.append(p); added += 1
+        }
+        return added
     }
 }
 
@@ -167,11 +212,61 @@ extension AppModel {
         else if let old = claudeStatus, Date().timeIntervalSince(old.checkedAt) > 15 * 60 { claudeStatus = nil }
     }
 
-    func savePrompt(_ prompt: SavedPrompt) {
+    /// Saves and confirms the prompt is really on disk. Returns false (and says so) if it isn't.
+    @discardableResult
+    func savePrompt(_ prompt: SavedPrompt) -> Bool {
         var p = prompt
+        p.title = p.title.trimmingCharacters(in: .whitespacesAndNewlines)
         p.updatedAt = Date()
-        if let i = prompts.firstIndex(where: { $0.id == p.id }) { prompts[i] = p } else { prompts.insert(p, at: 0) }
-        PromptStore.save(prompts)
+        var next = prompts
+        if let i = next.firstIndex(where: { $0.id == p.id }) { next[i] = p } else { next.insert(p, at: 0) }
+        guard PromptStore.save(next) else {
+            alert("Couldn’t save the prompt", "Twinring couldn’t write your prompt library. Your text is still in the editor — try Save again.")
+            return false
+        }
+        prompts = next
+        return true
+    }
+
+    func exportPrompts(json: Bool) {
+        guard !prompts.isEmpty else { alert("No prompts to export", "Save a prompt first."); return }
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSSavePanel()
+        let day = Date().formatted(.iso8601.year().month().day())
+        if json {
+            panel.allowedContentTypes = [.json]
+            panel.nameFieldStringValue = "Twinring Prompts \(day).json"
+        } else {
+            panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText, .plainText]
+            panel.nameFieldStringValue = "Twinring Prompts \(day).md"
+        }
+        panel.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = json ? try JSONEncoder.app.encode(prompts) : Data(PromptStore.markdown(prompts).utf8)
+            try DuoBackup.writePrivate(data, to: url)
+            alert("Prompts exported", "\(prompts.count) prompt(s) saved to “\(url.lastPathComponent)”. Use Import in Prompts to bring them back, even after reinstalling.")
+        } catch {
+            alert("Couldn’t export prompts", error.localizedDescription)
+        }
+    }
+
+    func importPrompts() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json, .plainText, UTType(filenameExtension: "md") ?? .plainText]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let data = try? Data(contentsOf: url), let incoming = PromptStore.parse(data) else {
+            alert("No prompts found", "This file isn’t a Twinring prompt export or backup. Nothing was changed.")
+            return
+        }
+        var next = prompts
+        let added = PromptStore.merge(incoming, into: &next)
+        guard added > 0 else { alert("Already up to date", "All \(incoming.count) prompt(s) in this file are already in your library."); return }
+        guard PromptStore.save(next) else { alert("Couldn’t save the imported prompts", "Nothing was changed."); return }
+        prompts = next
+        alert("Prompts imported", "\(added) new prompt(s) added. \(incoming.count - added) were already there.")
     }
 
     func deletePrompt(_ prompt: SavedPrompt) {
@@ -333,35 +428,75 @@ struct PromptsPage: View {
     let maxHeight: CGFloat
     @State private var editing: SavedPrompt?
     @State private var copied: UUID?
+    @State private var savedNote = false
+
+    private var isNew: Bool { !model.prompts.contains { $0.id == editing?.id } }
+    /// Only the prompt text is required; an empty title is taken from the first line.
+    private var canSave: Bool {
+        guard let e = editing else { return false }
+        return !e.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Duo.gap) {
+            // Save lives in the header so it is always visible, whatever the panel height.
             HStack(spacing: 10) {
-                CircleButton(symbol: "chevron.left", help: "Back") {
+                CircleButton(symbol: "chevron.left", help: editing == nil ? "Back" : "Cancel") {
                     if editing != nil { editing = nil } else { page = .accounts }
                 }
                 .keyboardShortcut(.cancelAction)
-                Text(editing == nil ? "Prompts" : (model.prompts.contains { $0.id == editing?.id } ? "Edit prompt" : "New prompt"))
-                    .font(.system(size: 15, weight: .bold))
+                Text(editing == nil ? "Prompts" : (isNew ? "New prompt" : "Edit prompt"))
+                    .font(.system(size: 15, weight: .semibold))
                 Spacer()
-                if editing == nil {
+                if editing != nil {
+                    // Plain, always-visible button: a disabled glass button could look empty on macOS 26.
+                    Button(action: save) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark").font(.system(size: 10.5, weight: .bold))
+                            Text("Save").font(.system(size: 12, weight: .semibold))
+                        }
+                        .padding(.horizontal, 12).frame(height: 26)
+                        .foregroundStyle(canSave ? Color.white : Color.secondary)
+                        .background(Capsule().fill(canSave ? Color.accentColor : Color.primary.opacity(0.08)))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut("s", modifiers: .command)
+                    .disabled(!canSave)
+                    .help(canSave ? "Save (⌘S)" : "Write the prompt text first")
+                } else {
+                    CircleButton(symbol: "ellipsis", help: "Export or import") {
+                        PopMenu.show([
+                            .header("Export \(model.prompts.count) prompt(s)"),
+                            PopMenu.Item.choice("As Text (Markdown)…", enabled: !model.prompts.isEmpty) { model.exportPrompts(json: false) },
+                            PopMenu.Item.choice("For Twinring Import (JSON)…", enabled: !model.prompts.isEmpty) { model.exportPrompts(json: true) },
+                            .separator,
+                            PopMenu.Item.choice("Import Prompts…") { model.importPrompts() },
+                        ])
+                    }
                     CircleButton(symbol: "plus", help: "New prompt") { editing = SavedPrompt(title: "", text: "") }
                 }
             }
             if let draft = editing {
-                PromptEditor(prompt: draft, onCancel: { editing = nil }) { saved in
-                    model.savePrompt(saved)
-                    editing = nil
+                PromptEditor(prompt: Binding(get: { editing ?? SavedPrompt(title: "", text: "") }, set: { editing = $0 }),
+                             height: min(220, max(110, maxHeight - 130)))
+                HStack {
+                    Text(canSave ? "\(draft.text.count) characters · ⌘S to save" : "Write your prompt, then Save. Title is optional.")
+                    Spacer()
+                    Text("⌘V paste · ⌘A select all")
                 }
-                .id(draft.id)
+                .font(.system(size: 10.5)).foregroundStyle(.secondary).padding(.horizontal, 4)
             } else if model.prompts.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "text.quote").font(.system(size: 22, weight: .semibold)).foregroundStyle(.secondary)
                     Text("No saved prompts").font(.system(size: 13, weight: .semibold))
                     Text("Save prompts you use often, then copy one with a click.")
                         .font(.system(size: 11)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    CapsuleButton(title: "New Prompt", symbol: "plus", prominent: true) { editing = SavedPrompt(title: "", text: "") }
-                        .padding(.top, 4)
+                    HStack(spacing: 6) {
+                        CapsuleButton(title: "New Prompt", symbol: "plus", prominent: true) { editing = SavedPrompt(title: "", text: "") }
+                        CapsuleButton(title: "Import…") { model.importPrompts() }
+                    }
+                    .padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 18).padding(.horizontal, 14)
@@ -379,9 +514,23 @@ struct PromptsPage: View {
                     .padding(.vertical, 3)
                     .glassCard()
                 }
-                Text("Click a prompt to copy it · ⋯ for more")
-                    .font(.system(size: 10.5)).foregroundStyle(.tertiary)
+                Text(savedNote ? "Saved ✓" : "Click a prompt to copy it · ⋯ for more")
+                    .font(.system(size: 10.5)).foregroundStyle(savedNote ? Color.green : Color.secondary.opacity(0.7))
             }
+        }
+    }
+
+    private func save() {
+        guard var draft = editing, canSave else { return }
+        if draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let firstLine = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                .components(separatedBy: .newlines).first ?? "Prompt"
+            draft.title = firstLine.count > 40 ? String(firstLine.prefix(40)) + "…" : firstLine
+        }
+        if model.savePrompt(draft) {
+            editing = nil
+            savedNote = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { savedNote = false }
         }
     }
 
@@ -451,45 +600,27 @@ private struct PromptRow: View {
 }
 
 private struct PromptEditor: View {
-    @State var prompt: SavedPrompt
-    let onCancel: () -> Void
-    let onSave: (SavedPrompt) -> Void
-
-    private var valid: Bool {
-        !prompt.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        !prompt.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
+    @Binding var prompt: SavedPrompt
+    let height: CGFloat
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 0) {
-                TextField("Title", text: $prompt.title)
-                    .textFieldStyle(.plain).font(.system(size: 12.5, weight: .semibold))
-                    .padding(.horizontal, 11).frame(height: 32)
-                RowDivider()
-                ZStack(alignment: .topLeading) {
-                    if prompt.text.isEmpty {
-                        Text("Prompt text").font(.system(size: 12)).foregroundStyle(.tertiary)
-                            .padding(.horizontal, 12).padding(.top, 8)
-                    }
-                    TextEditor(text: $prompt.text)
-                        .font(.system(size: 12))
-                        .scrollContentBackground(.hidden)
-                        .padding(.horizontal, 7).padding(.vertical, 6)
+        VStack(alignment: .leading, spacing: 0) {
+            TextField("Title (optional)", text: $prompt.title)
+                .textFieldStyle(.plain).font(.system(size: 12.5, weight: .semibold))
+                .padding(.horizontal, 11).frame(height: 32)
+            RowDivider()
+            ZStack(alignment: .topLeading) {
+                if prompt.text.isEmpty {
+                    Text("Prompt text").font(.system(size: 12)).foregroundStyle(.tertiary)
+                        .padding(.horizontal, 12).padding(.top, 8)
                 }
-                .frame(height: 180)
+                TextEditor(text: $prompt.text)
+                    .font(.system(size: 12))
+                    .scrollContentBackground(.hidden)
+                    .padding(.horizontal, 7).padding(.vertical, 6)
             }
-            .glassCard()
-            HStack {
-                Spacer()
-                CapsuleButton(title: "Cancel", action: onCancel)
-                CapsuleButton(title: "Save", prominent: true) {
-                    var p = prompt
-                    p.title = p.title.trimmingCharacters(in: .whitespacesAndNewlines)
-                    onSave(p)
-                }
-                .disabled(!valid)
-            }
+            .frame(height: height)
         }
+        .glassCard()
     }
 }

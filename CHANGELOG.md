@@ -1,3 +1,95 @@
+# 0.6.6 — notch spark restored (stable)
+
+- Back to the smooth six-ray spark of 0.6.4 (the bold eight-ray version in 0.6.5 is removed), drawn a little
+  larger (16 pt) and moved down 1.5 pt so it lines up with the system icons beside the camera.
+- Includes the 0.6.5 GitHub updater.
+
+# 0.6.5 — updates from GitHub, crisper notch spark (superseded by 0.6.6)
+
+- **Updates.** Twinring checks GitHub for a new stable release at launch and every 6 hours (Settings → General →
+  "Check for updates automatically", on by default; "Updates · Check Now" any time). When one is out, a small card
+  appears at the top of the panel: **Update** downloads that release's source, builds it with Apple's Command Line
+  Tools, quits, swaps in the new app and reopens it — accounts, logins and settings are kept, exactly like
+  `bash install.sh`. It asks you to quit separate desktops first, and to install the Command Line Tools if missing.
+  The only extra network request is an anonymous one to api.github.com / github.com.
+- **Notch spark:** crisper eight-ray spark with a solid centre, slightly brighter and larger, calmer turn speed.
+- The five-hour session restart is unchanged.
+
+# 0.6.4 — notch fixes (stable)
+
+- **Two black marks at the top of the notch are gone.** When the island closed, its curved top corners were
+  still drawn at zero height, leaving two small black "ears" beside the notch. Now nothing is drawn when idle.
+- **Spark position:** a little further right and slightly larger, centred in the black area beside the camera.
+- **Spark stays on while Claude works across several chats.** Twinring now learns each Claude's resting CPU
+  level and only treats Claude as finished after about 30 seconds of real quiet, so pauses (thinking, tool
+  calls, one chat finishing while another still runs) no longer hide the spark or show "Claude is done" early.
+  "Took N min" no longer counts that waiting time.
+
+# 0.6.3 — smooth notch, new "Claude is done" card, round Switch (preview)
+
+- **Smooth opening.** The notch window no longer resizes frame by frame (that caused the jumpy opening). It is
+  now one fixed, invisible window; only the black island inside it springs open out of the notch and closes
+  again, with corners that grow with it and content that fades in just after. Clicks pass through everywhere
+  except the open island. With Reduce Motion on, it uses a short fade.
+- **Plain notch.** When Claude is idle, Twinring draws nothing. While it works, only a small turning spark shows
+  at the notch's left edge (about 28 pt), with no account icon.
+- **"Claude is done" card:** one row with a big green check, "Claude is done", the account, how long it worked
+  and 5-hour use; round ✕ (later) and ↗ (show) buttons; a thin line counts down before it closes by itself.
+- **Round Switch button** in the panel, the same size as the usage rings, with a small label under it
+  (Open/Focus use the same style with separate desktops).
+
+# 0.6.2 — cleaner notch (preview)
+
+- **Notch at rest:** just two small icons beside the camera: the account's icon on the left and a slowly turning,
+  breathing "thinking" spark on the right while Claude works (replaces the music-style bars). No account name;
+  the wings are about half as wide.
+- **Peek:** no name in the top row (account icon + 5-hour %, and "Working"/"Idle" on the right). The live picture
+  now fills the island at the window's own shape (no black bars), and Pin / Open are small frosted buttons
+  floating on the picture, so the bottom row is gone. With two accounts, their icons float bottom-left to switch.
+- **Finished card:** "Claude is done" with the account and 5-hour use underneath; smaller and tidier.
+- Two compiler warnings in the notch code removed.
+
+# 0.6.1 — notch finds your Claude, prompt editing fixed, polished header (preview)
+
+- **Notch showed "No Claude window is open" while Claude was running.** With one Claude app, an old
+  separate-desktop folder made Twinring think the active account had no window. The notch now uses the normal
+  Claude window for the active account, so the preview, "Working" wings and Finished card work.
+- **Prompt editor:** ⌘C, ⌘V, ⌘X, ⌘A and ⌘Z now work in every text box (menu-bar apps have no Edit menu by
+  default, so these shortcuts did nothing). Only the prompt text is needed; the title is optional and taken from
+  the first line if empty. Save is a clear button that turns blue as soon as there is text, with a character
+  count and "⌘S to save" hint under the editor.
+- **Panel header and footer polished:** bigger logo with a soft shadow, cleaner title and status line, the three
+  buttons joined into one toolbar pill (Refresh shows a spinner while checking), quiet "Add Account" and
+  "Quit ⌘Q" buttons in the footer.
+- **Notch look:** smaller dark-glass Open/Pin buttons instead of the big white pill, 5-hour % next to the account
+  name, nicer "Claude isn't open" state.
+
+# 0.6.0 — Claude in the notch, cleaner panel, usage and prompt fixes (preview)
+
+- **Claude in the notch.** Hover (or click) the MacBook notch to see a live, view-only preview of your Claude
+  window without leaving the app you're in. With two accounts open you can flip between them; "Account shown"
+  is Auto (the one that's working) or a fixed account. **Pin** keeps it open, **Open** brings that Claude forward.
+  While Claude works, slim "wings" beside the notch show the account and moving bars. When a busy Claude goes
+  quiet, a small **Finished** card drops down once (Later / Show). Settings → Notch: on/off, Hover or Click,
+  account shown, "Tell me when Claude finishes", Screen Recording status. The preview needs Screen Recording
+  permission and macOS 14+; frames are captured only while it is open and are never saved. "Working" is
+  measured from Claude's own CPU use and needs no permission. Macs without a notch get the same panel from the
+  top centre of the screen.
+- **Usage fixes.** Pressing Refresh while a check was already running was silently ignored, and one slow
+  account could block every later check, so rings sat at 0 % until Twinring was restarted. Now Refresh always
+  runs (queued right after the current check), every account check has a 25-second limit with one retry for
+  network hiccups, usage is re-checked 5 seconds after the Mac wakes, and an account whose numbers are old
+  shows "Last checked …" instead of pretending they are current. The header says "Checking usage…" while it runs.
+- **Prompt Save fixed.** Save (and ⌘S) moved to the top bar of the editor so it is always visible; the editor
+  could be taller than the panel and push Save out of view. After saving, Twinring reads the file back and warns
+  you if it didn't stick.
+- **Prompt export and import.** Prompts → ⋯ → export as readable text (Markdown) or as JSON for re-import;
+  Import adds prompts from either format (or from a settings backup) and skips ones you already have.
+- **Cleaner panel.** Each account is one slim row with two small rings (5-hour and weekly) and one action;
+  click a row for the big numbers, Open Both, Rename and More. Settings is split into tabs (General, Accounts,
+  Sync, Notch) instead of one long scroll. New **Hide emails** option masks addresses (alex•••@gmail.com).
+- The five-hour session restart is unchanged (its setting only moved to the Accounts tab).
+
 # 0.5.10 — renamed to Twinring (preview)
 
 - **Public name: Twinring for Claude.** The GitHub project is `twinring-for-claude` and is described as an unofficial

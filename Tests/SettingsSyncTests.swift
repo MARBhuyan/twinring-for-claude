@@ -117,6 +117,22 @@ final class FixtureAPI: SettingsSyncTransport {
         try check(!String(decoding: backupData, as: UTF8.self).contains("enabled_mcp_tools"), "backups must not include credentials or access policy")
         print("PASS: apply/read-back, private before-state backup, permission exclusions and no deletion")
 
+        let safeTarget = FixtureAPI("office")
+        safeTarget.account = value(#"{"uuid":"office","email_address":"office@example.com","settings":{"chat_font":"sans","ccr_branch_prefix":"office"}}"#)
+        safeTarget.profile = value(#"{"work_function":"Other"}"#)
+        let safePlan = try await SettingsSyncPlan.build(sourceAPI: source, targetAPI: safeTarget,
+            sourceEmail: "personal@example.com", targetEmail: "office@example.com",
+            includeSkills: true, includePlugins: true, includePreferences: true, safePreferencesOnly: true)
+        try check(safeTarget.writes.isEmpty, "safe preferences preview must not mutate")
+        try check(safePlan.changes == 1 && safePlan.preferences == ["chat_font": .string("serif")],
+                  "safe preference mode must exclude profile, notifications, skills and plugins")
+        let safeReport = try await SettingsSyncRunner.apply(safePlan, api: safeTarget, backupRoot: root) { _ in }
+        try check(safeReport.completed.count == 1 && safeTarget.writes.count == 1, "only one verified preferences write")
+        try check(safeTarget.account["settings"]["ccr_branch_prefix"] == .string("office"), "safe mode must preserve branch prefix")
+        try check(SyncPolicy.safePreferences(value(#"{"voice_preference":"example","voice_speed":1.25,"chat_font":{},"email":"private"}"#))
+                  == ["voice_preference": .string("example"), "voice_speed": .number(1.25)], "safe preference types must be validated")
+        print("PASS: dedicated preferences mode previews and applies only allowlisted values")
+
         let noOp = try await SettingsSyncPlan.build(sourceAPI: source, targetAPI: target,
             sourceEmail: "personal@example.com", targetEmail: "office@example.com", includeSkills: false, includePlugins: true, includePreferences: true)
         try check(noOp.changes == 0, "second sync must be idempotent")

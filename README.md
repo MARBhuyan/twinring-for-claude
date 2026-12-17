@@ -20,9 +20,17 @@ If you use a personal and a work Claude account (or more), Claude Desktop only l
 
 **Claude usage tracker (menu bar)**
 - Menu bar ring with the active account's 5-hour usage, plus an inner ring for weekly usage. Turns orange at 70 % and red at 90 %.
-- A compact Liquid Glass panel with 5-hour and weekly usage for every account and their reset times.
+- A compact Liquid Glass panel: one slim row per account with small 5-hour and weekly rings; click a row for the details and reset times.
+- Usage refreshes reliably: a stuck check can't block later ones, and it re-checks after your Mac wakes.
 - Optional alert when an account's 5-hour limit resets.
 - Claude status light: a red dot in the menu bar when claude.ai or Claude Code reports a problem.
+
+**Claude in the notch**
+- Hover (or click) the MacBook notch to peek at a live, view-only preview of your Claude window, without leaving the app you're in. It springs smoothly out of the notch.
+- Two accounts open? Flip between them, or let Twinring show the one that's working.
+- The notch stays plain while Claude is idle; a small turning spark appears beside the camera while it works.
+- A "Claude is done" card drops down once when everything has finished.
+- Optional (Settings → Notch). The live preview needs Screen Recording permission and macOS 14+; nothing is recorded or saved.
 
 **Multiple Claude accounts**
 - One-click switching between saved Claude Desktop logins. Claude is closed gracefully and your login is backed up before every switch.
@@ -35,13 +43,15 @@ If you use a personal and a work Claude account (or more), Claude Desktop only l
 **Sync and tools**
 - Copy skills, plugins and selected preferences from one account to another, with a preview before anything is written.
 - Memory sync between accounts, with a review step for every import.
-- Prompt library: save prompts, copy them or open them in the account you choose.
+- Prompt library: save prompts, copy them or open them in the account you choose. Export as text or JSON and import them back.
 - Settings backup and restore. Logins are never included in a backup.
+- Optional "Hide emails" for screenshots and screen sharing.
+- Built-in updates: Twinring checks this repository for new releases and can update itself in one click.
 - Optional five-hour session restart through Claude Code (off by default).
 
 ## Requirements
 
-- macOS 13 Ventura or later (Liquid Glass look on macOS 26 and later)
+- macOS 13 Ventura or later (notch preview needs macOS 14; Liquid Glass look on macOS 26 and later)
 - Tested on Apple Silicon
 - Xcode Command Line Tools to build: `xcode-select --install`
 - Claude Desktop
@@ -54,7 +64,9 @@ cd twinring-for-claude
 bash install.sh
 ```
 
-The installer builds the app, checks it, installs it to `~/Applications/Twinring.app` and keeps your previous version until the new one is confirmed working. To update, pull the latest code and run `bash install.sh` again.
+The installer builds the app, checks it, installs it to `~/Applications/Twinring.app` and keeps your previous version until the new one is confirmed working.
+
+**Updating:** Twinring tells you when a new release is out (Settings → General → Updates) and can download, build and reinstall itself in one click. You can also pull the latest code and run `bash install.sh` again.
 
 Twinring is built and signed on your own Mac, so no notarized download is needed.
 
@@ -64,7 +76,7 @@ Twinring is built and signed on your own Mac, so no notarized download is needed
 
 1. Open Twinring from the menu bar.
 2. Sign in to Claude Desktop with your first account, then choose **Add Account**. Repeat for each account.
-3. Open **Settings** (gear icon) to choose the menu bar style, turn on separate desktops, alerts, sync and more.
+3. Open **Settings** (gear icon). Its tabs (General, Accounts, Sync, Notch) hold the menu bar style, separate desktops, alerts, sync, the notch preview and updates.
 
 macOS may ask for Keychain access (to read your saved Claude login) and, for some features, Full Disk Access. Twinring explains each request when it is needed.
 
@@ -77,7 +89,7 @@ Install Twinring, add each account once, then switch in one click, or turn on *S
 Yes. The ring shows the 5-hour window and an inner ring shows the weekly limit, with reset times in the panel.
 
 **Is Twinring free? Does it send my data anywhere?**
-It is free and open source (MIT). Everything stays on your Mac; it only talks to claude.ai and status.claude.com.
+It is free and open source (MIT). Everything stays on your Mac; it only talks to claude.ai, status.claude.com and GitHub (to check for updates).
 
 **Does it modify Claude Desktop?**
 No. Claude.app is never modified, patched or re-signed.
@@ -97,7 +109,7 @@ Set `DUO_SIGNING_IDENTITY` to sign with your own developer certificate instead o
 ## Privacy
 
 - Everything stays on your Mac, in `~/Library/Application Support/ClaudeDuo` (the folder keeps the app's earlier name so existing accounts carry over). Saved logins and backups are private (owner-only).
-- No analytics and no tracking. The app talks only to claude.ai and status.claude.com, and runs Claude Code only if you turn on the five-hour restart.
+- No analytics and no tracking. The app talks only to claude.ai, status.claude.com and GitHub (update checks, can be turned off), and runs Claude Code only if you turn on the five-hour restart.
 - Claude.app is never modified, patched or re-signed.
 
 See [PRIVACY.md](PRIVACY.md) for details and [SECURITY.md](SECURITY.md) to report a problem.

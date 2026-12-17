@@ -36,6 +36,7 @@ struct SyncSelection: Equatable {
     var skills: Bool
     var plugins: Bool
     var preferences: Bool
+    var safePreferencesOnly = false
     static let all = SyncSelection(skills: true, plugins: true, preferences: true)
     static let identityOnly = SyncSelection(skills: false, plugins: false, preferences: false)
 }
@@ -84,6 +85,18 @@ enum SyncPolicy {
     ]
     static func preferences(_ value: SyncJSON) -> [String: SyncJSON] {
         (value.object ?? [:]).filter { preferenceLabels[$0.key] != nil && !$0.value.isContainer }
+    }
+    static func safePreferences(_ value: SyncJSON) -> [String: SyncJSON] {
+        // Copy only presentation preferences with their expected scalar types.
+        (value.object ?? [:]).filter { entry in
+            switch entry.key {
+            case "chat_font", "voice_preference": return entry.value.string != nil
+            case "voice_speed":
+                if case .number = entry.value { return true }
+                return false
+            default: return false
+            }
+        }
     }
     static func notifications(_ value: SyncJSON) -> [String: SyncJSON] {
         var result: [String: SyncJSON] = [:]
@@ -253,8 +266,8 @@ struct SyncInventory: Codable {
         guard let organizations = orgs.array, organizations.contains(where: { $0["uuid"].string == api.org }) else {
             throw SettingsSyncError("The saved organization does not belong to this login. Sync stopped.")
         }
-        let profile = selection.preferences ? try await api.json("GET", "/api/account_profile") : .object([:])
-        let notifications = selection.preferences ? try await api.json("GET", "/api/organizations/\(api.org)/notification/preferences") : .object([:])
+        let profile = selection.preferences && !selection.safePreferencesOnly ? try await api.json("GET", "/api/account_profile") : .object([:])
+        let notifications = selection.preferences && !selection.safePreferencesOnly ? try await api.json("GET", "/api/organizations/\(api.org)/notification/preferences") : .object([:])
         var skills: [SyncSkill] = []
         if selection.skills {
             let skillList = try await api.json("GET", "/api/organizations/\(api.org)/skills/list-skills")
@@ -276,7 +289,9 @@ struct SyncInventory: Codable {
         let wrappedOwnSkills = Set(skills.filter(\.own).compactMap(\.backingPlugin))
         plugins.removeAll { wrappedOwnSkills.contains($0.id) || $0.presentsAs == "skill" }
         let work = profile["work_function"]
-        return SyncInventory(email: email, accountID: uuid, preferences: selection.preferences ? SyncPolicy.preferences(account["settings"]) : [:],
+        let preferences = selection.safePreferencesOnly ? SyncPolicy.safePreferences(account["settings"])
+            : (selection.preferences ? SyncPolicy.preferences(account["settings"]) : [:])
+        return SyncInventory(email: email, accountID: uuid, preferences: preferences,
                              notifications: SyncPolicy.notifications(notifications), workFunction: work.string == nil ? nil : work,
                              skills: skills.sorted { $0.id < $1.id }, plugins: plugins.sorted { $0.id < $1.id })
     }
@@ -306,9 +321,11 @@ struct SettingsSyncPlan {
         "\(preferences.count + notifications.count + (workFunction == nil ? 0 : 1)) preference changes · \(skills.count) skill changes · \(plugins.count) plugin changes" + (skippedCount == 0 ? "" : " · \(skippedCount) not copied")
     }
     static func build(sourceAPI: SettingsSyncTransport, targetAPI: SettingsSyncTransport, sourceEmail: String, targetEmail: String,
-                      includeSkills: Bool, includePlugins: Bool, includePreferences: Bool, previouslySyncedPlugins: [SyncPlugin] = []) async throws -> SettingsSyncPlan {
+                      includeSkills: Bool, includePlugins: Bool, includePreferences: Bool, previouslySyncedPlugins: [SyncPlugin] = [], safePreferencesOnly: Bool = false) async throws -> SettingsSyncPlan {
         guard sourceEmail.caseInsensitiveCompare(targetEmail) != .orderedSame else { throw SettingsSyncError("Choose two different accounts.") }
-        let selection = SyncSelection(skills: includeSkills, plugins: includePlugins, preferences: includePreferences)
+        let selection = safePreferencesOnly
+            ? SyncSelection(skills: false, plugins: false, preferences: true, safePreferencesOnly: true)
+            : SyncSelection(skills: includeSkills, plugins: includePlugins, preferences: includePreferences)
         let source = try await SyncInventory.load(sourceAPI, expectedEmail: sourceEmail, selection: selection)
         let target = try await SyncInventory.load(targetAPI, expectedEmail: targetEmail, selection: selection)
         guard source.accountID != target.accountID else { throw SettingsSyncError("Both saved logins point to the same account; sync stopped.") }
@@ -317,7 +334,10 @@ struct SettingsSyncPlan {
                      "Local app appearance/shortcuts, privacy, network and computer permissions, connectors, billing and identity are not copied.",
                      "Enabled catalog plugins are copied. Turning off a previously synced plugin also turns it off here on the next sync; unrelated destination plugins stay.",
                      "Private/unavailable plugins are reported. Catalog versions follow what Claude makes available."]
-        if includeSkills {
+        if safePreferencesOnly {
+            notes = ["Only response font, voice and voice speed are eligible."]
+        }
+        if selection.skills {
             for skill in source.skills where skill.shared {
                 notes.append("Not copied: shared skill \(skill.name); install it through its authorized sharing flow.")
             }
@@ -348,7 +368,7 @@ struct SettingsSyncPlan {
         let prefs = includePreferences ? source.preferences.filter { target.preferences[$0.key] != $0.value } : [:]
         let notifications = includePreferences ? source.notifications.filter { target.notifications[$0.key] != $0.value } : [:]
         let work = includePreferences && source.workFunction != target.workFunction ? source.workFunction : nil
-        var plugins = includePlugins ? source.plugins.filter { item in
+        var plugins = selection.plugins ? source.plugins.filter { item in
             if target.plugins.contains(where: { $0.id == item.id }) { return false }
             if target.plugins.contains(where: { $0.name == item.name }) {
                 notes.append("Not copied: a different destination plugin is also named \(item.name).")
@@ -356,7 +376,7 @@ struct SettingsSyncPlan {
             }
             return true
         } : []
-        if includePlugins {
+        if selection.plugins {
             for old in previouslySyncedPlugins where !source.plugins.contains(where: { $0.id == old.id }) && target.plugins.contains(where: { $0.id == old.id }) {
                 plugins.append(try SyncPlugin(.object(["id": .string(old.id), "name": .string(old.name), "enabled": .bool(false)])))
             }

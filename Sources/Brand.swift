@@ -6,8 +6,9 @@ enum Brand {
     static let developer = "Marb Dev"
     static let website = URL(string: "https://marb.dev/")!
     static let bundleID = "dev.marb.claudeduo"
-    static let version = "0.5.10"
+    static let version = "0.6.6"
     static let build = "11"
+    static let repo = "MARBhuyan/twinring-for-claude"
 }
 
 struct DuoMark: View {

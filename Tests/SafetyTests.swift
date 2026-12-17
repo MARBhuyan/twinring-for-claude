@@ -76,6 +76,34 @@ enum SafetyTests {
         let leftovers = try fm.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".tmp") }
         try check(leftovers.isEmpty, "no temporary files are left behind")
 
-        print("PASS \(checks) safety fixture checks (session sync, backup checks, private export).")
+        // MARK: 0.6.0 prompt export / import
+        let prompts = [SavedPrompt(title: "Review", text: "Check this code.\n\nList bugs first."),
+                       SavedPrompt(title: "Short", text: "One line")]
+        let md = PromptStore.markdown(prompts)
+        let fromMD = PromptStore.parse(Data(md.utf8)) ?? []
+        try check(fromMD.map(\.title) == ["Review", "Short"] && fromMD.map(\.text) == prompts.map(\.text), "Markdown export reads back exactly")
+        let fromJSON = PromptStore.parse(try JSONEncoder.app.encode(prompts)) ?? []
+        try check(fromJSON.map(\.id) == prompts.map(\.id), "JSON export reads back with the same ids")
+        var library = [prompts[0]]
+        try check(PromptStore.merge(fromMD, into: &library) == 1 && library.count == 2, "import skips prompts already in the library")
+        try check(PromptStore.parse(Data("hello world".utf8)) == nil, "a random text file is not imported")
+        let backupWithPrompts = try JSONEncoder.app.encode(DuoBackup(settings: Settings(), prompts: prompts, accounts: []))
+        try check(PromptStore.parse(backupWithPrompts)?.count == 2, "prompts can be imported from a settings backup")
+
+        // MARK: 0.6.0 settings and email masking
+        let oldSettings = try JSONDecoder.app.decode(Settings.self, from: Data(#"{"mode":"ask"}"#.utf8))
+        try check(oldSettings.notchEnabled && !oldSettings.notchOpensOnClick && oldSettings.notchProfile == nil &&
+                  oldSettings.notifyWhenDone && !oldSettings.hideEmails, "0.5.x settings get the new defaults")
+        try check(displayEmail("sajia.rahman@gmail.com", hide: true) == "saji•••@gmail.com", "emails are masked when hidden")
+        try check(displayEmail("a@b.com", hide: true) == "a•••@b.com", "a one-letter name is masked safely")
+        try check(displayEmail("x@y.com", hide: false) == "x@y.com", "emails show in full by default")
+
+        // MARK: 0.6.5 update version compare
+        try check(Updater.isNewer("0.6.10", than: "0.6.9") && Updater.isNewer("0.7", than: "0.6.4") && Updater.isNewer("1.0.0", than: "0.9.9"), "newer versions are detected")
+        try check(!Updater.isNewer("0.6.4", than: "0.6.4") && !Updater.isNewer("0.6.3", than: "0.6.4") && !Updater.isNewer("0.6", than: "0.6.0"), "same or older versions are not offered")
+        let migrated = try JSONDecoder.app.decode(Settings.self, from: Data(#"{"mode":"ask"}"#.utf8))
+        try check(migrated.autoCheckUpdates, "update checks default on for older settings")
+
+        print("PASS \(checks) safety fixture checks (session sync, backup checks, private export, prompts, settings).")
     }
 }
